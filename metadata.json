@@ -1,0 +1,6 @@
+{
+  "name": "Balloon World – World Balloon Festival Gdańsk",
+  "description": "Interaktywna podróż 3D po świecie zbudowanym z balonów – oficjalne zaproszenie na World Balloon Festival w Gdańsku.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
