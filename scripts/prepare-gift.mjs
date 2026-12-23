@@ -9,6 +9,7 @@ import { derivePasswordKey, normalizePassword } from '../src/tickets/giftCipher.
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE_DIR = path.join(ROOT, 'private/tickets');
 const TICKET_LIST = path.join(SOURCE_DIR, 'tickets.json');
+const ADDRESS_FILE = path.join(ROOT, 'private/adres.txt');
 const KEY_FILE = path.join(ROOT, 'private/gift-key.txt');
 const GIFT_DIR = path.join(ROOT, 'private/prezent');
 const VAULT_DIR = path.join(ROOT, 'public/tickets');
@@ -27,9 +28,18 @@ function fail(message) {
   process.exit(1);
 }
 
+function readSavedAddress() {
+  return fs.existsSync(ADDRESS_FILE) ? fs.readFileSync(ADDRESS_FILE, 'utf8').replace('\uFEFF', '').trim() : '';
+}
+
+function saveAddress(siteUrl) {
+  fs.mkdirSync(path.dirname(ADDRESS_FILE), { recursive: true });
+  fs.writeFileSync(ADDRESS_FILE, `${siteUrl}\n`);
+}
+
 function readSiteUrl() {
-  const address = process.argv[2];
-  if (!address) fail('podaj adres strony, np. npm run gift -- https://moj-prezent.pages.dev');
+  const address = process.argv[2] ?? readSavedAddress();
+  if (!address) fail(`wpisz adres strony w ${ADDRESS_FILE} albo podaj go raz: npm run gift -- https://moj-prezent.pages.dev`);
   if (!URL.canParse(address) || new URL(address).protocol !== 'https:') {
     fail(`"${address}" nie jest adresem https://`);
   }
@@ -128,6 +138,7 @@ async function writeGift(link) {
 }
 
 const siteUrl = readSiteUrl();
+saveAddress(siteUrl);
 const { password, tickets } = readTickets();
 const mergedTickets = await mergeTickets(tickets);
 const key = readOrCreateKey();
