@@ -24,6 +24,16 @@
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
   }
+
+  .ios-full-screen,
+  .ios-full-screen body,
+  .ios-full-screen #root {
+    height: var(--full-screen-height);
+  }
+
+  .ios-full-screen #root {
+    transform: translateZ(0);
+  }
 }
 
 @layer components {

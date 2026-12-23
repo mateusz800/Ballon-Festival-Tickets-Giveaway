@@ -10,6 +10,8 @@ import { clamp01, easeInOutCubic, smoothstep } from '../util/math';
 
 const ROOM = { half: 4, height: 4, wall: 0.25 };
 const WINDOW = { x0: -1.0, x1: 1.0, y0: 1.0, y1: 2.7 };
+const FRAME_REVEAL = 0.012;
+const SILL = { height: 0.06, drop: 0.012 };
 const STUDIO = { white: 0xffffff, floor: 0xf1f1f1, yellow: 0xffca30, black: 0x141414 };
 const TABLE_TOP = 0.82;
 const HERO_REST = new THREE.Vector3(0.28, TABLE_TOP, -1.5);
@@ -85,11 +87,11 @@ export class Prologue extends Chapter {
 
     const frameMat = new THREE.MeshStandardMaterial({ color: STUDIO.black, roughness: 0.4 });
     const fw = 0.08;
-    addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y0 - fw / 2, fz, frameMat, false);
-    addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y1 + fw / 2, fz, frameMat, false);
+    addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y0 - fw / 2 + FRAME_REVEAL, fz, frameMat, false);
+    addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y1 + fw / 2 - FRAME_REVEAL, fz, frameMat, false);
     addBox(fw * 2, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x0, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
     addBox(fw * 2, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x1, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
-    const sill = addBox(WINDOW.x1 - WINDOW.x0 + 0.4, 0.06, 0.5, 0, WINDOW.y0 - 0.03, fz + 0.05, blackLacquer, false);
+    const sill = addBox(WINDOW.x1 - WINDOW.x0 + 0.4, SILL.height, 0.5, 0, WINDOW.y0 - SILL.height / 2 - SILL.drop, fz + 0.05, blackLacquer, false);
     sill.receiveShadow = true;
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.18, metalness: 0, clearcoat: 1 });
     const casement = (group: THREE.Group, side: number) => {

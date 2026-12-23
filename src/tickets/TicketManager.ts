@@ -1,65 +1,51 @@
-import { EncryptedPdf, TicketLookupResult, TicketRecord } from '../types/experience';
+import { EncryptedPdf, TicketIndex } from '../types/experience';
 import { saveBlob } from '../util/saveBlob';
 import { readStoredList, writeStoredList } from '../util/storage';
-import { MissingGiftKeyError, openTicketIndex, openTicketPdf } from './TicketVault';
+import { hasGiftKey, openTicketPdf, openVault, WrongPasswordError } from './TicketVault';
 
-const UNLOCKED_TICKETS_KEY = 'balloon-world.unlocked-tickets';
+const PASSWORD_STORAGE = 'balloon-world.gift-password';
+const MISSING_KEY_MESSAGE = 'Bilety otworzą się po wejściu z linku lub kodu QR z prezentu.';
+const WRONG_PASSWORD_MESSAGE = 'To nie to hasło. Sprawdź je i spróbuj jeszcze raz.';
+const UNREACHABLE_MESSAGE = 'Nie udało się otworzyć biletów. Sprawdź internet i otwórz ponownie link z prezentu.';
 
-export interface WalletContents {
-  unlocked: TicketRecord[];
-  allTickets: EncryptedPdf;
-  total: number;
+export interface UnlockResult {
+  wallet?: TicketIndex;
+  error?: string;
 }
 
 export class TicketManager {
-  private tickets: TicketRecord[] = [];
+  private key: CryptoKey | null = null;
 
-  public async load(): Promise<{ wallet?: WalletContents; error?: string }> {
-    try {
-      const { tickets, allTickets } = await openTicketIndex();
-      this.tickets = tickets;
-      return { wallet: { unlocked: this.unlockedTickets(), allTickets, total: this.tickets.length } };
-    } catch (error) {
-      if (error instanceof MissingGiftKeyError) {
-        return { error: 'Bilety otworzą się po wejściu z linku lub kodu QR z prezentu.' };
-      }
-      console.error(error);
-      return { error: 'Nie udało się otworzyć biletów. Sprawdź internet i otwórz ponownie link z prezentu.' };
+  public async restore(): Promise<UnlockResult> {
+    if (!hasGiftKey()) return { error: MISSING_KEY_MESSAGE };
+    const [password] = readStoredList(PASSWORD_STORAGE);
+    if (!password) return {};
+    const result = await this.unlock(password);
+    if (result.error === WRONG_PASSWORD_MESSAGE) {
+      writeStoredList(PASSWORD_STORAGE, []);
+      return {};
     }
+    return result;
   }
 
-  public checkBirthDate(day: number, month: number, year: number): TicketLookupResult {
-    if (
-      !Number.isInteger(day) ||
-      !Number.isInteger(month) ||
-      !Number.isInteger(year) ||
-      day < 1 ||
-      day > 31 ||
-      month < 1 ||
-      month > 12 ||
-      year < 1900 ||
-      year > 2030
-    ) {
-      return {
-        found: false,
-        message: 'Wpisz poprawny dzień, miesiąc oraz pełny rok urodzenia (np. 1996).',
-      };
+  public async unlock(password: string): Promise<UnlockResult> {
+    if (!hasGiftKey()) return { error: MISSING_KEY_MESSAGE };
+    try {
+      const { index, key } = await openVault(password);
+      this.key = key;
+      writeStoredList(PASSWORD_STORAGE, [password]);
+      return { wallet: index };
+    } catch (error) {
+      if (error instanceof WrongPasswordError) return { error: WRONG_PASSWORD_MESSAGE };
+      console.error(error);
+      return { error: UNREACHABLE_MESSAGE };
     }
-    const birthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const ticket = this.tickets.find((candidate) => candidate.birthDate === birthDate);
-    if (!ticket) {
-      return {
-        found: false,
-        message: 'Nie znaleźliśmy biletu dla tej daty urodzenia. Sprawdź wpisane dane i spróbuj ponownie.',
-      };
-    }
-    this.rememberUnlocked(ticket);
-    return { found: true, ticket };
   }
 
   public async downloadPdf(pdf: EncryptedPdf): Promise<{ ok: boolean; error?: string }> {
     try {
-      saveBlob(await openTicketPdf(pdf), pdf.downloadFilename);
+      if (!this.key) throw new Error('Tickets are still locked');
+      saveBlob(await openTicketPdf(this.key, pdf), pdf.downloadFilename);
       return { ok: true };
     } catch (error) {
       console.error(error);
@@ -68,15 +54,5 @@ export class TicketManager {
         error: 'Nie udało się pobrać pliku PDF. Sprawdź połączenie i spróbuj ponownie.',
       };
     }
-  }
-
-  private unlockedTickets(): TicketRecord[] {
-    const ids = readStoredList(UNLOCKED_TICKETS_KEY);
-    return this.tickets.filter((ticket) => ids.includes(ticket.id));
-  }
-
-  private rememberUnlocked(ticket: TicketRecord): void {
-    const ids = new Set([...readStoredList(UNLOCKED_TICKETS_KEY), ticket.id]);
-    writeStoredList(UNLOCKED_TICKETS_KEY, [...ids]);
   }
 }

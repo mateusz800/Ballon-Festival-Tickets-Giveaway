@@ -12,7 +12,7 @@ let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let state: InstallState = { isInstallable: false, isInstalled: isRunningStandalone() };
 const listeners = new Set<() => void>();
 
-function isRunningStandalone(): boolean {
+export function isRunningStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     (window.navigator as unknown as { standalone?: boolean }).standalone === true

@@ -17,13 +17,6 @@ export interface TicketIndex {
 export interface TicketRecord extends EncryptedPdf {
   id: string;
   type: 'normalny' | 'ulgowy';
-  birthDate: string; // YYYY-MM-DD
-}
-
-export interface TicketLookupResult {
-  found: boolean;
-  ticket?: TicketRecord;
-  message?: string;
 }
 
 export interface ExperienceUIState {

@@ -1,6 +1,9 @@
-[
-  { "type": "ulgowy", "birthDate": "RRRR-MM-DD", "pdf": "bilet-ulgowy-1.pdf" },
-  { "type": "ulgowy", "birthDate": "RRRR-MM-DD", "pdf": "bilet-ulgowy-2.pdf" },
-  { "type": "normalny", "birthDate": "RRRR-MM-DD", "pdf": "bilet-normalny-1.pdf" },
-  { "type": "normalny", "birthDate": "RRRR-MM-DD", "pdf": "bilet-normalny-2.pdf" }
-]
+{
+  "password": "WPISZ-HASLO",
+  "tickets": [
+    { "type": "ulgowy", "pdf": "bilet-ulgowy-1.pdf" },
+    { "type": "ulgowy", "pdf": "bilet-ulgowy-2.pdf" },
+    { "type": "normalny", "pdf": "bilet-normalny-1.pdf" },
+    { "type": "normalny", "pdf": "bilet-normalny-2.pdf" }
+  ]
+}

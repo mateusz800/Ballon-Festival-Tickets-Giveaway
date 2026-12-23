@@ -151,7 +151,7 @@ export class Engine {
     this.sharpestPixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[this.quality]);
     this.pixelRatio = this.sharpestPixelRatio;
     renderer.setPixelRatio(this.pixelRatio);
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(this.mount.clientWidth, this.mount.clientHeight);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -166,14 +166,14 @@ export class Engine {
     const physics = new PhysicsWorld();
     const placement = new Placement();
     const kit = new BalloonKit(textures, this.quality === 'high');
-    this.rig = new CameraRig(window.innerWidth / window.innerHeight, physics);
+    this.rig = new CameraRig(this.mount.clientWidth / this.mount.clientHeight, physics);
     const atmosphere = new Atmosphere(this.scene, renderer, this.quality === 'high' ? 2048 : this.quality === 'medium' ? 1024 : 0, textures.glow);
     const particles = new Particles(physics, textures.glow, this.quality);
     this.particles = particles;
     this.atmosphere = atmosphere;
     this.motes = new Motes(this.quality);
     this.scene.add(particles.group, this.motes.points);
-    this.scalePointsToScreen(window.innerHeight);
+    this.scalePointsToScreen(this.mount.clientHeight);
     const audio = new AudioEngine();
     this.formation = new Formation(physics);
     const hero = new Hero(kit, physics, this.formation);
@@ -235,7 +235,7 @@ export class Engine {
 
     if (this.quality !== 'low') {
       this.post = new PostFX(renderer, this.scene, this.rig.camera, this.quality);
-      this.post.setSize(window.innerWidth, window.innerHeight, this.pixelRatio);
+      this.post.setSize(this.mount.clientWidth, this.mount.clientHeight, this.pixelRatio);
     }
     await this.warmUp();
     this.events.onProgress(100);
@@ -379,8 +379,8 @@ export class Engine {
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = this.mount.clientWidth;
+    const h = this.mount.clientHeight;
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.pixelRatio);
     this.rig.resize(w / h);

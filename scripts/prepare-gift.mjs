@@ -1,9 +1,10 @@
-import { createCipheriv, randomBytes } from 'node:crypto';
+import { randomBytes, webcrypto } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import QRCode from 'qrcode';
 import { build } from 'vite';
+import { derivePasswordKey, normalizePassword } from '../src/tickets/giftCipher.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SOURCE_DIR = path.join(ROOT, 'private/tickets');
@@ -16,6 +17,8 @@ const PREVIEW_IMAGE = path.join(ROOT, 'public/og-image.png');
 const ALL_TICKETS = { file: 'bilety-wszystkie.bin', downloadFilename: 'World-Balloon-Festival-Bilety.pdf' };
 const TICKET_TYPES = ['normalny', 'ulgowy'];
 const NO_PASSWORD = '';
+const EXAMPLE_PASSWORD = 'wpisz-haslo';
+const MIN_PASSWORD_LENGTH = 4;
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
@@ -33,25 +36,23 @@ function readSiteUrl() {
   return new URL(address).origin;
 }
 
-function isRealDate(text) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const date = new Date(`${text}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+function checkPassword(password) {
+  if (typeof password !== 'string') fail(`w ${TICKET_LIST} brakuje pola "password" (wzór: scripts/tickets.example.json)`);
+  const normalized = normalizePassword(password);
+  if (normalized === EXAMPLE_PASSWORD) fail(`wpisz własne hasło w polu "password" w ${TICKET_LIST}`);
+  if (normalized.length < MIN_PASSWORD_LENGTH) fail(`hasło musi mieć co najmniej ${MIN_PASSWORD_LENGTH} znaki`);
 }
 
 function readTickets() {
   if (!fs.existsSync(TICKET_LIST)) {
     fs.mkdirSync(SOURCE_DIR, { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'scripts/tickets.example.json'), TICKET_LIST);
-    fail(`utworzyłem ${TICKET_LIST}. Wpisz w nim daty urodzenia i dodaj obok pliki PDF.`);
+    fail(`utworzyłem ${TICKET_LIST}. Wpisz w nim hasło i dodaj obok pliki PDF.`);
   }
-  const tickets = JSON.parse(fs.readFileSync(TICKET_LIST, 'utf8'));
-  const usedDates = new Set();
-  return tickets.map(({ type, birthDate, pdf }, index) => {
+  const { password, tickets } = JSON.parse(fs.readFileSync(TICKET_LIST, 'utf8'));
+  checkPassword(password);
+  const loaded = tickets.map(({ type, pdf }, index) => {
     if (!TICKET_TYPES.includes(type)) fail(`${pdf}: pole "type" musi mieć wartość ${TICKET_TYPES.join(' albo ')}, jest "${type}"`);
-    if (!isRealDate(birthDate)) fail(`${pdf}: wpisz datę urodzenia jako RRRR-MM-DD, jest "${birthDate}"`);
-    if (usedDates.has(birthDate)) fail(`data ${birthDate} powtarza się, więc drugi bilet byłby nieosiągalny`);
-    usedDates.add(birthDate);
     const pdfPath = path.join(SOURCE_DIR, pdf);
     if (!fs.existsSync(pdfPath)) fail(`brakuje pliku ${pdfPath}`);
     const content = fs.readFileSync(pdfPath);
@@ -63,12 +64,12 @@ function readTickets() {
       record: {
         id: `ticket-${number}`,
         type,
-        birthDate,
         file: `bilet-${number}.bin`,
         downloadFilename: `World-Balloon-Festival-Bilet-${number}.pdf`,
       },
     };
   });
+  return { password, tickets: loaded };
 }
 
 async function openPdf({ content, pdf }) {
@@ -96,21 +97,21 @@ function readOrCreateKey() {
   return key;
 }
 
-function encrypt(key, content) {
+async function encrypt(key, content) {
   const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  return Buffer.concat([iv, cipher.update(content), cipher.final(), cipher.getAuthTag()]);
+  const sealed = await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, content);
+  return Buffer.concat([iv, Buffer.from(sealed)]);
 }
 
-function writeVault(key, tickets, mergedTickets) {
+async function writeVault(key, tickets, mergedTickets) {
   fs.rmSync(VAULT_DIR, { recursive: true, force: true });
   fs.mkdirSync(VAULT_DIR, { recursive: true });
   for (const { record, content } of tickets) {
-    fs.writeFileSync(path.join(VAULT_DIR, record.file), encrypt(key, content));
+    fs.writeFileSync(path.join(VAULT_DIR, record.file), await encrypt(key, content));
   }
-  fs.writeFileSync(path.join(VAULT_DIR, ALL_TICKETS.file), encrypt(key, mergedTickets));
+  fs.writeFileSync(path.join(VAULT_DIR, ALL_TICKETS.file), await encrypt(key, mergedTickets));
   const index = JSON.stringify({ tickets: tickets.map(({ record }) => record), allTickets: ALL_TICKETS });
-  fs.writeFileSync(path.join(VAULT_DIR, 'index.bin'), encrypt(key, Buffer.from(index)));
+  fs.writeFileSync(path.join(VAULT_DIR, 'index.bin'), await encrypt(key, Buffer.from(index)));
 }
 
 async function writeGift(link) {
@@ -127,10 +128,10 @@ async function writeGift(link) {
 }
 
 const siteUrl = readSiteUrl();
-const tickets = readTickets();
+const { password, tickets } = readTickets();
 const mergedTickets = await mergeTickets(tickets);
 const key = readOrCreateKey();
-writeVault(key, tickets, mergedTickets);
+await writeVault(await derivePasswordKey(key, password, 'encrypt'), tickets, mergedTickets);
 process.env.SITE_URL = siteUrl;
 await build({ root: ROOT });
 await writeGift(`${siteUrl}/#k=${key.toString('base64url')}`);
@@ -139,4 +140,5 @@ console.log(`
 Gotowe (${tickets.length} bilety zaszyfrowane).
 1. Wgraj folder dist na ${siteUrl}
 2. Wydrukuj private/prezent/kartka.html albo wyślij link z private/prezent/link.txt
+3. Przekaż obdarowanym hasło (nie ma go na kartce ani w linku)
 `);

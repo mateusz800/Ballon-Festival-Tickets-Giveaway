@@ -5,6 +5,7 @@ import { TicketManager } from './tickets/TicketManager';
 import { ExperienceUIState } from './types/experience';
 import { BalloonGarland } from './ui/BalloonGarland';
 import { EventPanel, JourneyAction } from './ui/EventPanel';
+import { InstallNudge } from './ui/InstallNudge';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { PWAInstallButton } from './ui/PWAInstallButton';
 import { TouchMarkers } from './ui/TouchMarkers';
@@ -273,6 +274,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {onHomeScreen && (uiState.isReady || showEventPanel) && <InstallNudge />}
 
       <OfflineIndicator />
     </div>
