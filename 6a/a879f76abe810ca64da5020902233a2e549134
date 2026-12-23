@@ -1,0 +1,60 @@
+src/tickets/TicketVault.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-36
+scripts/prepare-gift.mjs
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-116
+src/main.tsx
+  s_f64c5e85ccc4ea::t_2e35a15fa8f466 6,10
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 5,7,9,11
+src/types/experience.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 11
+src/ui/installPrompt.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-55
+src/ui/TicketWallet.tsx
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1,15-17,22-39,42,108
+package.json
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 10
+  s_f64c5e85ccc4ea::t_8800c5292ff86e 29,35,38
+README.md
+  s_f64c5e85ccc4ea::t_8800c5292ff86e 1-16
+scripts/templates/link-preview.html
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-18
+scripts/tickets.example.json
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-6
+src/tickets/giftKey.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-17
+src/ui/usePWAInstall.ts
+  s_f64c5e85ccc4ea::t_2e35a15fa8f466 2
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1,3,6-7
+vite.config.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 8-24,30-33,71-73
+src/tickets/iosHomeScreenLink.ts
+  s_f64c5e85ccc4ea::t_e8772ec985abe9 1-13
+.gitignore
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 9-10
+src/util/platform.ts
+  s_f64c5e85ccc4ea::t_e8772ec985abe9 1-4
+scripts/templates/card.html
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1-26
+index.html
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 14
+src/tickets/TicketManager.ts
+  s_f64c5e85ccc4ea::t_e9cc34793f28bc 1,4,8-10,14,16-29,46-55,60,62-63,70-79
+package-lock.json
+  s_f64c5e85ccc4ea::t_4fc67da9c75234 31,3940-3965,4311-4320,4341-4372,4545-4554,4626-4632,4695-4701,5152-5165,5357-5366,5849-5858,6500-6512,6823-6851,6865-6874,6890-6899,6964-6973,7070-7087,7244-7253,7263-7269,7526-7532,7758-7772,7871-7883,9008-9014,9239-9253,9275-9281,9287-9323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6aa879f76abe810ca64da5020902233a2e549134",
+  "prompts": {},
+  "sessions": {
+    "s_f64c5e85ccc4ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89ca81a2-7298-49b5-ac9c-5bf6921b3b13",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "budnikm <mateusz.budnik@comarch.com>"
+    }
+  }
+}
