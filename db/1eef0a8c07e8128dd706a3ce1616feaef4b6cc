@@ -1,0 +1,31 @@
+src/types/experience.ts
+  s_860b4373b97192::t_c9f2cf0df073f0 19
+package.json
+  s_860b4373b97192::t_0ddddd1ec26aa2 15
+scripts/tickets.example.json
+  s_860b4373b97192::t_c9f2cf0df073f0 2-5
+README.md
+  s_860b4373b97192::t_c9f2cf0df073f0 8
+src/ui/TicketWallet.tsx
+  s_860b4373b97192::t_c9f2cf0df073f0 82
+scripts/prepare-gift.mjs
+  s_860b4373b97192::t_c9f2cf0df073f0 4,17-18,50-51,65,76
+package-lock.json
+  s_860b4373b97192::t_0657650ab2afaf 11,1576-1590,4492-4500,5614-5629,6780-6788,8051-8053
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db1eef0a8c07e8128dd706a3ce1616feaef4b6cc",
+  "prompts": {},
+  "sessions": {
+    "s_860b4373b97192": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8a260b5-e3c9-4bf8-a5a6-ddc302a74d46",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "budnikm <mateusz.budnik@comarch.com>"
+    }
+  }
+}
