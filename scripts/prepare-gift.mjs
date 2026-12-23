@@ -1,7 +1,7 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import QRCode from 'qrcode';
 import { build } from 'vite';
 
@@ -14,6 +14,8 @@ const VAULT_DIR = path.join(ROOT, 'public/tickets');
 const CARD_TEMPLATE = path.join(ROOT, 'scripts/templates/card.html');
 const PREVIEW_IMAGE = path.join(ROOT, 'public/og-image.png');
 const ALL_TICKETS = { file: 'bilety-wszystkie.bin', downloadFilename: 'World-Balloon-Festival-Bilety.pdf' };
+const TICKET_TYPES = ['normalny', 'ulgowy'];
+const NO_PASSWORD = '';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
@@ -45,7 +47,8 @@ function readTickets() {
   }
   const tickets = JSON.parse(fs.readFileSync(TICKET_LIST, 'utf8'));
   const usedDates = new Set();
-  return tickets.map(({ ageLabel, birthDate, pdf }, index) => {
+  return tickets.map(({ type, birthDate, pdf }, index) => {
+    if (!TICKET_TYPES.includes(type)) fail(`${pdf}: pole "type" musi mieć wartość ${TICKET_TYPES.join(' albo ')}, jest "${type}"`);
     if (!isRealDate(birthDate)) fail(`${pdf}: wpisz datę urodzenia jako RRRR-MM-DD, jest "${birthDate}"`);
     if (usedDates.has(birthDate)) fail(`data ${birthDate} powtarza się, więc drugi bilet byłby nieosiągalny`);
     usedDates.add(birthDate);
@@ -59,7 +62,7 @@ function readTickets() {
       pdf,
       record: {
         id: `ticket-${number}`,
-        ageLabel,
+        type,
         birthDate,
         file: `bilet-${number}.bin`,
         downloadFilename: `World-Balloon-Festival-Bilet-${number}.pdf`,
@@ -70,7 +73,7 @@ function readTickets() {
 
 async function openPdf({ content, pdf }) {
   try {
-    return await PDFDocument.load(content);
+    return await PDFDocument.load(content, { password: NO_PASSWORD });
   } catch (error) {
     return fail(`nie da się połączyć pliku ${pdf} z pozostałymi (${error.message})`);
   }

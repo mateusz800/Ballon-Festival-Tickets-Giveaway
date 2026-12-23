@@ -5,7 +5,7 @@ Interaktywne zaproszenie 3D z biletami na World Balloon Festival w Gdańsku.
 ## Jak przygotować prezent
 
 1. W Cloudflare wybierz nazwę projektu Pages, np. `moj-prezent`. Adres strony to wtedy zwykle `https://moj-prezent.pages.dev`.
-2. Skopiuj `scripts/tickets.example.json` jako `private/tickets/tickets.json`, wpisz daty urodzenia i dodaj obok pliki PDF.
+2. Skopiuj `scripts/tickets.example.json` jako `private/tickets/tickets.json`, wpisz rodzaj biletu (`normalny` albo `ulgowy`) i datę urodzenia oraz dodaj obok pliki PDF.
 3. Uruchom `npm run gift -- https://moj-prezent.pages.dev`.
 4. Wgraj folder `dist` do projektu Cloudflare Pages.
 5. Otwórz na telefonie link z `private/prezent/link.txt` i pobierz wszystkie bilety (jeden wspólny PDF) oraz każdy pojedynczy.

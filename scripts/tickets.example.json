@@ -1,6 +1,6 @@
 [
-  { "ageLabel": "2 lata", "birthDate": "RRRR-MM-DD", "pdf": "bilet-dziecko-2.pdf" },
-  { "ageLabel": "7 lat", "birthDate": "RRRR-MM-DD", "pdf": "bilet-dziecko-7.pdf" },
-  { "ageLabel": "30 lat", "birthDate": "RRRR-MM-DD", "pdf": "bilet-dorosly-1.pdf" },
-  { "ageLabel": "30 lat", "birthDate": "RRRR-MM-DD", "pdf": "bilet-dorosly-2.pdf" }
+  { "type": "ulgowy", "birthDate": "RRRR-MM-DD", "pdf": "bilet-ulgowy-1.pdf" },
+  { "type": "ulgowy", "birthDate": "RRRR-MM-DD", "pdf": "bilet-ulgowy-2.pdf" },
+  { "type": "normalny", "birthDate": "RRRR-MM-DD", "pdf": "bilet-normalny-1.pdf" },
+  { "type": "normalny", "birthDate": "RRRR-MM-DD", "pdf": "bilet-normalny-2.pdf" }
 ]

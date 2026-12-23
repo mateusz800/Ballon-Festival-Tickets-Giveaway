@@ -79,7 +79,7 @@ export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) 
                 className="flex min-h-[48px] w-full items-center gap-3 rounded-[10px] bg-festival-yellow px-4 text-left font-bold transition active:scale-[0.98]"
               >
                 <Ticket className="h-5 w-5 shrink-0" />
-                <span className="grow">Tylko bilet: {ticket.ageLabel}</span>
+                <span className="grow">Tylko bilet {ticket.type}</span>
                 <Download className="h-5 w-5 shrink-0" />
               </button>
             </li>

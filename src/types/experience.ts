@@ -16,7 +16,7 @@ export interface TicketIndex {
 
 export interface TicketRecord extends EncryptedPdf {
   id: string;
-  ageLabel: string;
+  type: 'normalny' | 'ulgowy';
   birthDate: string; // YYYY-MM-DD
 }
 
