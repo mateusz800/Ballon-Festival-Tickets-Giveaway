@@ -35,6 +35,8 @@ const SHALLOW_WATER: WaterLook = { sun: 0xbff2ff, hemiSky: 0x7fdcff, hemiGround:
 const DEEP_WATER: WaterLook = { sun: 0x8fdcff, hemiSky: 0x58c4f4, hemiGround: 0x062a38, fog: 0x0b5470, fogDensity: 0.027 };
 const CLOUD_FOG_DENSITY = 0.09;
 const BRIGHTEST_SKY = 3;
+const SHADOW_HALF_EXTENT = 32;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 const KEYS: AtmoKey[] = [
   { t: 0, elevation: 26, azimuth: 0.5, rayleigh: 1.1, mie: 0.004, clouds: 0.22, cloudDensity: 0.28, sunColor: 0xfff3dc, sunIntensity: 3.0, hemiSky: 0xffffff, hemiGround: 0xd8d4cc, hemiIntensity: 1.5, fogColor: 0xdcebf4, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1 },
@@ -87,6 +89,8 @@ export class Atmosphere {
   private envTimer = 0;
   private envIntensity = 1;
   private fogColor = new THREE.Color();
+  private shadowRight = new THREE.Vector3();
+  private shadowUp = new THREE.Vector3();
 
   constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer, shadowSize: number, glow: THREE.Texture) {
     [this.sky, this.envSky].forEach((sky) => {
@@ -114,10 +118,10 @@ export class Atmosphere {
       const cam = this.sun.shadow.camera;
       cam.near = 1;
       cam.far = 140;
-      cam.left = -32;
-      cam.right = 32;
-      cam.top = 32;
-      cam.bottom = -32;
+      cam.left = -SHADOW_HALF_EXTENT;
+      cam.right = SHADOW_HALF_EXTENT;
+      cam.top = SHADOW_HALF_EXTENT;
+      cam.bottom = -SHADOW_HALF_EXTENT;
       this.sun.shadow.bias = -0.00025;
       this.sun.shadow.normalBias = 0.035;
       this.sun.shadow.radius = 3;
@@ -145,24 +149,33 @@ export class Atmosphere {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 } },
+      uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 } },
       vertexShader: `
         attribute float size;
         uniform float uTime;
+        uniform float uScale;
         varying float vTwinkle;
+        varying vec3 vStarColor;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vTwinkle = 0.65 + 0.35 * sin(uTime * (1.5 + fract(position.x * 0.13) * 3.0) + position.z);
-          gl_PointSize = size * 1.6;
+          float temperature = fract(position.y * 0.37 + position.z * 0.11);
+          vStarColor = mix(vec3(1.0, 0.86, 0.72), vec3(0.74, 0.86, 1.0), smoothstep(0.15, 0.85, temperature));
+          vStarColor = mix(vStarColor, vec3(1.0), 0.35);
+          vTwinkle = 0.6 + 0.4 * sin(uTime * (1.5 + fract(position.x * 0.13) * 3.0) + position.z);
+          gl_PointSize = max(1.5, size * 1.9 * uScale);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
         uniform float uOpacity;
         varying float vTwinkle;
+        varying vec3 vStarColor;
         void main() {
-          float d = length(gl_PointCoord - 0.5);
-          float a = smoothstep(0.5, 0.0, d);
-          gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), a * uOpacity * vTwinkle);
+          vec2 p = gl_PointCoord - 0.5;
+          float d = length(p);
+          float core = smoothstep(0.5, 0.0, d);
+          float spikes = max(0.0, 1.0 - abs(p.x) * 14.0) * max(0.0, 1.0 - abs(p.y) * 2.2) + max(0.0, 1.0 - abs(p.y) * 14.0) * max(0.0, 1.0 - abs(p.x) * 2.2);
+          float a = core * core + spikes * 0.35;
+          gl_FragColor = vec4(vStarColor * 1.4, a * uOpacity * vTwinkle);
         }`,
     });
     this.stars = new THREE.Points(starGeo, starMat);
@@ -238,6 +251,7 @@ export class Atmosphere {
     (this.moon.material as THREE.SpriteMaterial).opacity = key.night * 0.95 * (1 - this.underwater);
 
     const lightDir = key.elevation > -1 ? this.sunDirection : moonDir;
+    this.snapToShadowTexels(focus, lightDir);
     this.sun.position.copy(focus).addScaledVector(lightDir, 70);
     this.sun.target.position.copy(focus);
     this.sun.target.updateMatrixWorld();
@@ -265,6 +279,20 @@ export class Atmosphere {
       this.lastEnvKey = envKey;
       this.regenerateEnvironment(renderer);
     }
+  }
+
+  public setPixelScale(scale: number): void {
+    (this.stars.material as THREE.ShaderMaterial).uniforms.uScale.value = scale;
+  }
+
+  private snapToShadowTexels(focus: THREE.Vector3, lightDir: THREE.Vector3): void {
+    const texel = (SHADOW_HALF_EXTENT * 2) / this.sun.shadow.mapSize.x;
+    this.shadowRight.crossVectors(WORLD_UP, lightDir).normalize();
+    this.shadowUp.crossVectors(lightDir, this.shadowRight);
+    const along = focus.dot(this.shadowRight);
+    const across = focus.dot(this.shadowUp);
+    focus.addScaledVector(this.shadowRight, Math.round(along / texel) * texel - along);
+    focus.addScaledVector(this.shadowUp, Math.round(across / texel) * texel - across);
   }
 
   private applyWater(depth: number): void {

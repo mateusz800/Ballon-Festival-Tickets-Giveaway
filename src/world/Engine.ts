@@ -18,6 +18,7 @@ import { CullRegistry } from './Instancing';
 import { InteractionPrompt, InteractionSystem, TouchMarker } from './Interactions';
 import { CLOUD_DECK, SEA } from './Layout';
 import { LightRig } from './Lights';
+import { Motes } from './Motes';
 import { Particles } from './Particles';
 import { PhysicsWorld } from './Physics';
 import { Placement } from './Placement';
@@ -66,6 +67,15 @@ const LAND_CHAPTERS = new Set<ChapterId>(['prologue', 'jungle', 'city', 'ocean',
 const TELEPORT_DISTANCE = 6;
 const ARRIVAL_COLORS = [0xffca30, 0xff7fb5, 0x4fc3ff, 0x9be15d, 0xffffff];
 const ARRIVAL_DISTANCE = 7;
+const MAX_PIXEL_RATIO: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
+const MIN_PIXEL_RATIO = 0.75;
+const PIXEL_RATIO_STEP = 0.25;
+const FPS_SAMPLE_SECONDS = 2.5;
+const FPS_TOO_SLOW = 38;
+const FPS_WITH_HEADROOM = 56;
+const SHARPENING_ATTEMPTS = 2;
+const SHADOW_REFRESH_FRAMES = 2;
+const POINT_REFERENCE_HEIGHT = 900;
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -89,6 +99,9 @@ export class Engine {
   private ocean!: Ocean;
   private readonly sea = new Sea();
   private readonly lights = new LightRig();
+  private motes!: Motes;
+  private particles!: Particles;
+  private atmosphere!: Atmosphere;
   private previousCamera = new THREE.Vector3();
   private cameraStep = new THREE.Vector3();
   private flight = 0;
@@ -108,6 +121,9 @@ export class Engine {
   private lastFlash = -1;
   private letterbox = 0;
   private pixelRatio = 1;
+  private sharpestPixelRatio = 1;
+  private sharpeningAttemptsLeft = SHARPENING_ATTEMPTS;
+  private renderedFrames = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private previousAnchor = new THREE.Vector3();
@@ -130,7 +146,8 @@ export class Engine {
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = this.quality !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.pixelRatio = this.quality === 'high' ? Math.min(window.devicePixelRatio, 1.75) : this.quality === 'medium' ? Math.min(window.devicePixelRatio, 1.5) : 1;
+    this.sharpestPixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[this.quality]);
+    this.pixelRatio = this.sharpestPixelRatio;
     renderer.setPixelRatio(this.pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.domElement.style.display = 'block';
@@ -150,8 +167,11 @@ export class Engine {
     this.rig = new CameraRig(window.innerWidth / window.innerHeight, physics);
     const atmosphere = new Atmosphere(this.scene, renderer, this.quality === 'high' ? 2048 : this.quality === 'medium' ? 1024 : 0, textures.glow);
     const particles = new Particles(physics, textures.glow, this.quality);
-    particles.setPixelScale(this.pixelRatio * (window.innerHeight / 900));
-    this.scene.add(particles.group);
+    this.particles = particles;
+    this.atmosphere = atmosphere;
+    this.motes = new Motes(this.quality);
+    this.scene.add(particles.group, this.motes.points);
+    this.scalePointsToScreen(window.innerHeight);
     const audio = new AudioEngine();
     this.formation = new Formation(physics);
     const hero = new Hero(kit, physics, this.formation);
@@ -361,7 +381,14 @@ export class Engine {
     this.renderer.setSize(w, h);
     this.post?.setSize(w, h, this.pixelRatio);
     this.rig.resize(w / h);
-    this.ctx.particles.setPixelScale(this.pixelRatio * (h / 900));
+    this.scalePointsToScreen(h);
+  }
+
+  private scalePointsToScreen(height: number): void {
+    const scale = this.pixelRatio * (height / POINT_REFERENCE_HEIGHT);
+    this.particles.setPixelScale(scale);
+    this.motes.setPixelScale(scale);
+    this.atmosphere.setPixelScale(scale);
   }
 
   private handleVisibility(): void {
@@ -373,15 +400,22 @@ export class Engine {
   private adaptQuality(dt: number): void {
     this.fpsAccum += dt;
     this.fpsFrames++;
-    if (this.fpsAccum < 2.5) return;
+    if (this.fpsAccum < FPS_SAMPLE_SECONDS) return;
     const fps = this.fpsFrames / this.fpsAccum;
     this.fpsAccum = 0;
     this.fpsFrames = 0;
-    if (fps < 38 && this.pixelRatio > 0.75) {
-      this.pixelRatio = Math.max(0.75, this.pixelRatio - 0.25);
-      this.renderer.setPixelRatio(this.pixelRatio);
-      this.resize();
+    if (fps < FPS_TOO_SLOW && this.pixelRatio > MIN_PIXEL_RATIO) {
+      this.applyPixelRatio(Math.max(MIN_PIXEL_RATIO, this.pixelRatio - PIXEL_RATIO_STEP));
+    } else if (fps > FPS_WITH_HEADROOM && this.pixelRatio < this.sharpestPixelRatio && this.sharpeningAttemptsLeft > 0) {
+      this.sharpeningAttemptsLeft--;
+      this.applyPixelRatio(Math.min(this.sharpestPixelRatio, this.pixelRatio + PIXEL_RATIO_STEP));
     }
+  }
+
+  private applyPixelRatio(pixelRatio: number): void {
+    this.pixelRatio = pixelRatio;
+    this.renderer.setPixelRatio(pixelRatio);
+    this.resize();
   }
 
   private loop = (): void => {
@@ -487,7 +521,9 @@ export class Engine {
     this.terrain.update(this.wallTime, 0.7 + ctx.physics.windStrength * 0.5 + ctx.atmosphere.underwater * 0.6, ctx.atmosphere.underwater);
     ctx.physics.windAt(camera.position, this.windVec);
     ctx.particles.update(dt, camera.position, this.windVec);
+    this.motes.update(dt, this.wallTime, chapter.id, ctx.atmosphere.underwater, ctx.atmosphere.cloudVeil);
     ctx.audio.setIndoor(indoor);
+    ctx.audio.setSurroundings(ctx.atmosphere.underwater, this.flight);
     ctx.audio.update(dt, chapter.id, camera, this.playing);
     this.renderer.toneMappingExposure = ctx.atmosphere.exposure + ctx.atmosphere.flash * 0.6;
 
@@ -525,6 +561,8 @@ export class Engine {
   }
 
   private render(): void {
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = this.renderedFrames++ % SHADOW_REFRESH_FRAMES === 0;
     if (this.post) this.post.render();
     else this.renderer.render(this.scene, this.rig.camera);
   }
@@ -542,6 +580,7 @@ export class Engine {
     this.ctx.audio.dispose();
     this.ctx.atmosphere.dispose();
     this.ctx.particles.dispose();
+    this.motes.dispose();
     this.ctx.kit.dispose();
     this.ctx.textures.dispose();
     this.terrain?.dispose();

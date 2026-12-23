@@ -42,6 +42,44 @@ const DUCK_IN_SECONDS = 0.2;
 const DUCK_OUT_SECONDS = 0.9;
 const ARRIVAL_RISE_SECONDS = 1.6;
 const ARRIVAL_FADE_SECONDS = 3.4;
+const OPEN_AIR_CUTOFF_HZ = 19000;
+const SUBMERGED_CUTOFF_HZ = 620;
+const OPEN_AIR_RESONANCE = 0.7;
+const SUBMERGED_RESONANCE = 2.2;
+const MEDIUM_GLIDE_SECONDS = 0.12;
+const ECHO_SECONDS = 0.34;
+const ECHO_FEEDBACK = 0.34;
+const ECHO_LEVEL = 0.5;
+const ECHO_DAMPING_HZ = 2600;
+const ECHO_PAN = 0.8;
+const FLIGHT_RUSH_LEVEL = 0.13;
+const DEEP_RUMBLE_LEVEL = 0.16;
+const LEAD_ECHO_SEND = 0.28;
+const LEAD_PAN_WIDTH = 0.45;
+const LEAD_LEVEL = 1.15;
+const PAD_PAN_WIDTH = 0.6;
+const REVERB_SECONDS = 3.2;
+const REVERB_EARLY_REFLECTIONS = 9;
+
+type Overtone = [ratio: number, level: number, decay: number];
+
+interface LeadVoice {
+  overtones: Overtone[];
+  attack: number;
+  decay: number;
+  vibrato: number;
+}
+
+const LEAD_VOICES: Record<ChapterId, LeadVoice> = {
+  prologue: { overtones: [[1, 1, 1], [3, 0.22, 0.5], [5.4, 0.07, 0.25]], attack: 0.004, decay: 1.5, vibrato: 0 },
+  jungle: { overtones: [[1, 1, 1], [3.9, 0.32, 0.16], [9.2, 0.06, 0.08]], attack: 0.003, decay: 0.7, vibrato: 0 },
+  city: { overtones: [[1, 1, 1], [2, 0.3, 0.8], [4, 0.14, 0.4]], attack: 0.006, decay: 1.5, vibrato: 4.5 },
+  sky: { overtones: [[1, 1, 1], [2.76, 0.3, 0.6], [5.4, 0.12, 0.35]], attack: 0.003, decay: 1.9, vibrato: 0 },
+  cosmos: { overtones: [[1, 1, 1], [1.5, 0.35, 1.1], [3.5, 0.18, 0.5], [6.3, 0.07, 0.3]], attack: 0.02, decay: 2.8, vibrato: 0 },
+  dive: { overtones: [[1, 1, 1], [2.76, 0.3, 0.6], [5.4, 0.12, 0.35]], attack: 0.003, decay: 1.7, vibrato: 0 },
+  ocean: { overtones: [[1, 1, 1], [2, 0.18, 0.7]], attack: 0.05, decay: 2.2, vibrato: 3 },
+  festival: { overtones: [[1, 1, 1], [2, 0.45, 0.7], [3, 0.2, 0.45], [4, 0.1, 0.3]], attack: 0.004, decay: 1.3, vibrato: 0 },
+};
 
 export class AudioEngine {
   public readonly narrator = new Narrator();
@@ -52,6 +90,11 @@ export class AudioEngine {
   private ambient: GainNode | null = null;
   private reverb: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
+  private echoSend: GainNode | null = null;
+  private medium: BiquadFilterNode | null = null;
+  private underwater = 0;
+  private flight = 0;
+  private leadSide = 1;
   private noise: AudioBuffer | null = null;
   private brown: AudioBuffer | null = null;
   private layers = new Map<string, AmbientLayer>();
@@ -97,14 +140,20 @@ export class AudioEngine {
     this.sfx.gain.value = SFX_LEVEL;
     this.music.gain.value = MUSIC_LEVEL;
     this.ambient.gain.value = AMBIENT_LEVEL;
-    this.sfx.connect(this.master);
-    this.music.connect(this.master);
-    this.ambient.connect(this.master);
+    this.medium = ctx.createBiquadFilter();
+    this.medium.type = 'lowpass';
+    this.medium.frequency.value = OPEN_AIR_CUTOFF_HZ;
+    this.medium.Q.value = OPEN_AIR_RESONANCE;
+    this.medium.connect(this.master);
+    this.sfx.connect(this.medium);
+    this.music.connect(this.medium);
+    this.ambient.connect(this.medium);
     this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this.impulse(2.6, 2.4);
+    this.reverb.buffer = this.impulse(REVERB_SECONDS, 2.2);
     this.reverbSend = ctx.createGain();
     this.reverbSend.gain.value = REVERB_LEVEL;
-    this.reverbSend.connect(this.reverb).connect(this.master);
+    this.reverbSend.connect(this.reverb).connect(this.medium);
+    this.echoSend = this.createEcho(this.music);
     this.noise = this.makeNoise(false);
     this.brown = this.makeNoise(true);
     this.createAmbientLayers();
@@ -117,12 +166,52 @@ export class AudioEngine {
     const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = buffer.getChannelData(ch);
+      let damped = 0;
       for (let i = 0; i < length; i++) {
         const t = i / length;
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < 200 ? i / 200 : 1);
+        const brightness = 0.55 * Math.pow(1 - t, 3) + 0.04;
+        damped += (Math.random() * 2 - 1 - damped) * brightness;
+        data[i] = damped * Math.pow(1 - t, decay) * (i < 400 ? i / 400 : 1) * 2.2;
+      }
+      for (let r = 0; r < REVERB_EARLY_REFLECTIONS; r++) {
+        const at = Math.floor(ctx.sampleRate * (0.007 + Math.random() * 0.075));
+        data[at] += (Math.random() < 0.5 ? -1 : 1) * (0.7 - r * 0.06);
       }
     }
     return buffer;
+  }
+
+  private createEcho(destination: AudioNode): GainNode {
+    const ctx = this.ctx!;
+    const send = ctx.createGain();
+    const left = ctx.createDelay(1);
+    const right = ctx.createDelay(1);
+    left.delayTime.value = ECHO_SECONDS;
+    right.delayTime.value = ECHO_SECONDS;
+    const feedback = ctx.createGain();
+    feedback.gain.value = ECHO_FEEDBACK;
+    const damping = ctx.createBiquadFilter();
+    damping.type = 'lowpass';
+    damping.frequency.value = ECHO_DAMPING_HZ;
+    const level = ctx.createGain();
+    level.gain.value = ECHO_LEVEL;
+    send.connect(left);
+    left.connect(right);
+    right.connect(damping).connect(feedback).connect(left);
+    left.connect(this.panned(-ECHO_PAN, level));
+    right.connect(this.panned(ECHO_PAN, level));
+    level.connect(destination);
+    level.connect(this.reverbSend!);
+    return send;
+  }
+
+  private panned(pan: number, destination: AudioNode): AudioNode {
+    const ctx = this.ctx!;
+    if (!ctx.createStereoPanner) return destination;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = pan;
+    panner.connect(destination);
+    return panner;
   }
 
   private makeNoise(brown: boolean): AudioBuffer {
@@ -243,6 +332,42 @@ export class AudioEngine {
       src.connect(f2).connect(mix);
       mix.connect(out);
     });
+    make('rush', (out) => {
+      const src = this.loopNoise(false);
+      const body = ctx.createBiquadFilter();
+      body.type = 'bandpass';
+      body.frequency.value = 520;
+      body.Q.value = 0.5;
+      const whistle = ctx.createBiquadFilter();
+      whistle.type = 'bandpass';
+      whistle.frequency.value = 1900;
+      whistle.Q.value = 3;
+      const whistleLevel = ctx.createGain();
+      whistleLevel.gain.value = 0.22;
+      const flutter = ctx.createOscillator();
+      flutter.frequency.value = 0.37;
+      const flutterDepth = ctx.createGain();
+      flutterDepth.gain.value = 500;
+      flutter.connect(flutterDepth).connect(whistle.frequency);
+      flutter.start();
+      src.connect(body).connect(out);
+      src.connect(whistle).connect(whistleLevel).connect(out);
+    });
+    make('deep', (out) => {
+      const src = this.loopNoise(true);
+      const rumble = ctx.createBiquadFilter();
+      rumble.type = 'lowpass';
+      rumble.frequency.value = 140;
+      const swell = ctx.createGain();
+      swell.gain.value = 0.7;
+      const tide = ctx.createOscillator();
+      tide.frequency.value = 0.11;
+      const tideDepth = ctx.createGain();
+      tideDepth.gain.value = 0.3;
+      tide.connect(tideDepth).connect(swell.gain);
+      tide.start();
+      src.connect(rumble).connect(swell).connect(out);
+    });
     make('room', (out) => {
       const src = this.loopNoise(true);
       const filter = ctx.createBiquadFilter();
@@ -308,6 +433,11 @@ export class AudioEngine {
     this.indoor = value;
   }
 
+  public setSurroundings(underwater: number, flight: number): void {
+    this.underwater = underwater;
+    this.flight = flight;
+  }
+
   public update(dt: number, chapter: ChapterId, camera: THREE.Camera, playing: boolean): void {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
@@ -342,6 +472,11 @@ export class AudioEngine {
     this.setLayer('water', chapter === 'ocean' ? 0.09 : 0);
     this.setLayer('crowd', chapter === 'festival' ? 0.06 : 0);
     this.setLayer('cicada', chapter === 'jungle' ? 0.03 : 0);
+    this.setLayer('rush', outdoor * this.flight * FLIGHT_RUSH_LEVEL * (1 - this.underwater));
+    this.setLayer('deep', this.underwater * DEEP_RUMBLE_LEVEL);
+    const cutoff = OPEN_AIR_CUTOFF_HZ * Math.pow(SUBMERGED_CUTOFF_HZ / OPEN_AIR_CUTOFF_HZ, this.underwater);
+    this.medium!.frequency.setTargetAtTime(cutoff, ctx.currentTime, MEDIUM_GLIDE_SECONDS);
+    this.medium!.Q.setTargetAtTime(OPEN_AIR_RESONANCE + this.underwater * (SUBMERGED_RESONANCE - OPEN_AIR_RESONANCE), ctx.currentTime, MEDIUM_GLIDE_SECONDS);
     this.layers.forEach((layer) => layer.gain.gain.setTargetAtTime(layer.target, ctx.currentTime, 0.9));
 
     this.narrator.update(dt);
@@ -384,9 +519,9 @@ export class AudioEngine {
     }
     if (inBar === 4 && cue.bass > 0.09) this.bassNote(NOTE(chord[0] - 12), t, stepDur * 2, cue.bass * 0.7);
     const arp = chord[(inBar * 3) % chord.length] + 24;
-    if (cue.pluck > 0 && inBar % 2 === 0) this.pluck(NOTE(arp), t, cue.pluck * 0.6);
+    if (cue.pluck > 0 && inBar % 2 === 0) this.pluck(NOTE(arp), t, cue.pluck * 0.6, false, inBar % 4 === 0 ? -LEAD_PAN_WIDTH : LEAD_PAN_WIDTH);
     const mel = cue.melody[this.step % cue.melody.length];
-    if (mel !== 0 && (this.step % 16 >= 8 || this.chapter === 'festival')) this.pluck(NOTE(chord[0] + mel + 12), t, cue.pluck, true);
+    if (mel !== 0 && (this.step % 16 >= 8 || this.chapter === 'festival')) this.lead(NOTE(chord[0] + mel + 12), t, cue.pluck * LEAD_LEVEL);
     if (cue.pulse > 0 && inBar % 2 === 0) this.softKick(t, cue.pulse);
     if (cue.pulse > 0.05 && inBar % 2 === 1) this.shaker(t, cue.pulse * 0.5);
     this.step++;
@@ -401,14 +536,17 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(0, t + dur);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 900 + (this.chapter === 'festival' ? 600 : 0);
+    const brightness = 760 + (this.chapter === 'festival' ? 600 : 0);
+    lp.frequency.setValueAtTime(brightness * 0.7, t);
+    lp.frequency.linearRampToValueAtTime(brightness * 1.5, t + dur * 0.45);
+    lp.frequency.linearRampToValueAtTime(brightness * 0.8, t + dur);
     lp.Q.value = 0.5;
-    [-6, 6].forEach((detune) => {
+    [-7, 7].forEach((detune) => {
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
       o.frequency.value = freq;
       o.detune.value = detune;
-      o.connect(lp);
+      o.connect(this.panned(Math.sign(detune) * PAD_PAN_WIDTH, lp));
       o.start(t);
       o.stop(t + dur + 0.05);
     });
@@ -417,7 +555,42 @@ export class AudioEngine {
     g.connect(this.reverbSend!);
   }
 
-  private pluck(freq: number, t: number, vol: number, bright = false): void {
+  private lead(freq: number, t: number, vol: number): void {
+    const ctx = this.ctx!;
+    const voice = LEAD_VOICES[this.chapter];
+    this.leadSide = -this.leadSide;
+    const out = ctx.createGain();
+    out.gain.value = vol;
+    out.connect(this.panned(this.leadSide * LEAD_PAN_WIDTH, this.music!));
+    out.connect(this.reverbSend!);
+    const echo = ctx.createGain();
+    echo.gain.value = LEAD_ECHO_SEND;
+    out.connect(echo).connect(this.echoSend!);
+    voice.overtones.forEach(([ratio, level, decay]) => {
+      const ends = t + voice.attack + voice.decay * decay;
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * ratio;
+      if (voice.vibrato > 0) {
+        const wobble = ctx.createOscillator();
+        wobble.frequency.value = voice.vibrato;
+        const depth = ctx.createGain();
+        depth.gain.value = freq * ratio * 0.006;
+        wobble.connect(depth).connect(o.frequency);
+        wobble.start(t);
+        wobble.stop(ends + 0.05);
+      }
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + voice.attack);
+      g.gain.exponentialRampToValueAtTime(0.0008, ends);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(ends + 0.05);
+    });
+  }
+
+  private pluck(freq: number, t: number, vol: number, bright = false, pan = 0): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.type = 'triangle';
@@ -433,7 +606,7 @@ export class AudioEngine {
     g2.gain.value = bright ? 0.35 : 0.18;
     o.connect(g);
     o2.connect(g2).connect(g);
-    g.connect(this.music!);
+    g.connect(pan === 0 ? this.music! : this.panned(pan, this.music!));
     g.connect(this.reverbSend!);
     o.start(t);
     o2.start(t);
