@@ -1,0 +1,27 @@
+src/world/MotionLook.ts
+  s_446227c933d3d8::t_9ce310cd88caba 1-92
+src/world/Engine.ts
+  s_446227c933d3d8::t_475184a82023e6 21,103,183,339-342,493-494,577
+src/world/Narrator.ts
+  s_446227c933d3d8::t_475184a82023e6 3,89
+src/App.tsx
+  s_446227c933d3d8::t_475184a82023e6 98,102-103
+src/world/Interactions.ts
+  s_446227c933d3d8::t_475184a82023e6 42,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "62513e4c0300f26db685244f31811654c7d8f88b",
+  "prompts": {},
+  "sessions": {
+    "s_446227c933d3d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6a99535-b661-4588-a73f-2a789472b1a4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "budnikm <mateusz.budnik@comarch.com>"
+    }
+  }
+}
