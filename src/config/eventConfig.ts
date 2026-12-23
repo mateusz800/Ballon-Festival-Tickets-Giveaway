@@ -10,13 +10,6 @@ export interface EventConfig {
   timeText: string;
   lastEntryText: string;
   zones: string[];
-  directions: DirectionsConfig;
-}
-
-export interface DirectionsConfig {
-  transit: string;
-  car: string;
-  sourceUrl: string;
 }
 
 /**
@@ -34,11 +27,6 @@ export const EVENT_CONFIG: EventConfig = {
   timeText: '18:30',
   lastEntryText: '19:15',
   zones: ['Balonowa Dżungla', 'Budowle', 'Kosmos', 'Wodny Świat', 'Foto Ścianki'],
-  directions: {
-    transit: 'Tramwaj 10 lub autobus 158. Tramwaj 7 w niedziele nie kursuje.',
-    car: '430 miejsc parkingowych przy AMBEREXPO, kolejne przy sąsiednim stadionie.',
-    sourceUrl: 'https://amberexpo.pl/dojazd/',
-  },
 };
 
 export const EXPERIENCE_DURATION = 48; // Szybka, płynna i pełna akcji filmowa podróż (~48 s)

@@ -34,7 +34,6 @@ export default function App() {
     friends: 0,
     showInvitation: false,
     caption: null,
-    chapterTitle: null,
   });
 
   const [invitationOpened, setInvitationOpened] = useState(wasInvitationOpened);
@@ -72,7 +71,7 @@ export default function App() {
         veil.style.backgroundColor = `color-mix(in srgb, #8d84c4 ${Math.round(night * 100)}%, #f3f6ff)`;
       },
       onCaption: (caption) => uiManager.setCaption(caption),
-      onChapter: (id, title) => uiManager.setChapter(id, title),
+      onChapter: (id) => uiManager.setChapter(id),
       onFlash: (intensity) => {
         if (flashOverlayRef.current) flashOverlayRef.current.style.opacity = String(Math.min(0.85, intensity * 0.55));
       },
@@ -226,15 +225,6 @@ export default function App() {
             >
               Pomiń film
             </button>
-          </div>
-
-          <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center px-6">
-            <h2
-              key={uiState.chapterTitle ?? 'none'}
-              className={`text-balance text-center text-4xl font-extrabold uppercase leading-none text-festival-yellow [text-shadow:0_2px_3px_rgba(0,0,0,0.85),0_0_22px_rgba(0,0,0,0.6)] sm:text-6xl ${uiState.chapterTitle ? 'animate-chapter-title' : 'opacity-0'}`}
-            >
-              {uiState.chapterTitle}
-            </h2>
           </div>
 
           <div className="flex flex-col items-center gap-3">

@@ -128,7 +128,6 @@ export class Cosmos extends Chapter {
     const center = new THREE.Vector3(pathX(-130), SPACE.floor + 3, -130);
     const m = new BalloonMosaic(ctx.kit, 'chrome', 55);
     m.ring(center, 4.6, new THREE.Vector3(0, 0, 1), 0.27, [0x8f6bff, 0x5fd4ff, 0xe8ecff, 0x2a2550], { cluster: true });
-    m.text('KOSMOS', [center.x, center.y + 6.2, center.z], 1.1, new THREE.Vector3(1, 0, 0), 0.06, 0xffca30, { finish: 'glow' });
     this.group.add(m.build(false));
     ctx.culler.add(m);
   }

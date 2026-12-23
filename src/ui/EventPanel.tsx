@@ -1,9 +1,8 @@
 import React from 'react';
-import { Bus, CalendarPlus, Car, Play } from 'lucide-react';
+import { CalendarPlus, Play } from 'lucide-react';
 import { EVENT_CONFIG } from '../config/eventConfig';
 import { googleCalendarUrl, saveCalendarFile } from '../event/calendar';
 import { countdownText } from '../event/countdown';
-import { routeUrl } from '../event/directions';
 import { TicketManager } from '../tickets/TicketManager';
 import { BalloonGarland } from './BalloonGarland';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -20,11 +19,6 @@ interface EventPanelProps {
   ticketManager: TicketManager;
   journey: JourneyAction | null;
 }
-
-const ROUTES = [
-  { mode: 'transit', label: 'Komunikacją', Icon: Bus, hint: EVENT_CONFIG.directions.transit },
-  { mode: 'driving', label: 'Samochodem', Icon: Car, hint: EVENT_CONFIG.directions.car },
-] as const;
 
 export const EventPanel: React.FC<EventPanelProps> = ({ ticketManager, journey }) => {
   const countdown = countdownText();
@@ -55,7 +49,7 @@ export const EventPanel: React.FC<EventPanelProps> = ({ ticketManager, journey }
 
           <ZoneMarquee />
 
-          <div className="space-y-6 px-5 py-5 text-left sm:px-7">
+          <div className="px-5 py-5 text-left sm:px-7">
             <section>
               <h2 className="text-xl font-extrabold uppercase">Dodaj do kalendarza</h2>
               <div className="mt-3 grid grid-cols-[2fr_3fr] gap-2">
@@ -68,29 +62,6 @@ export const EventPanel: React.FC<EventPanelProps> = ({ ticketManager, journey }
                   Apple / Outlook
                 </button>
               </div>
-            </section>
-
-            <section>
-              <h2 className="text-xl font-extrabold uppercase">Jak dojechać</h2>
-              <div className="mt-3 grid grid-cols-2 gap-x-2">
-                {ROUTES.map(({ mode, label, Icon, hint }) => (
-                  <div key={mode}>
-                    <a href={routeUrl(mode)} target="_blank" rel="noopener noreferrer" className="festival-outline">
-                      <Icon className="h-5 w-5 shrink-0" />
-                      {label}
-                    </a>
-                    <p className="mt-2 text-sm leading-snug">{hint}</p>
-                  </div>
-                ))}
-              </div>
-              <a
-                href={EVENT_CONFIG.directions.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex min-h-[44px] items-center text-sm font-semibold underline underline-offset-4"
-              >
-                Dojazd na stronie AMBEREXPO
-              </a>
             </section>
           </div>
 

@@ -19,10 +19,7 @@ export class UIManager {
     friends: 0,
     showInvitation: false,
     caption: null,
-    chapterTitle: null,
   };
-  private titleTimer: number | null = null;
-
   private revealTimer: number | null = null;
   private listeners = new Set<(state: ExperienceUIState) => void>();
 
@@ -84,18 +81,9 @@ export class UIManager {
     this.emit();
   }
 
-  public setChapter(id: ChapterId, title: string | null): void {
+  public setChapter(id: ChapterId): void {
     this.state.activeScene = id;
-    this.state.chapterTitle = title;
     this.emit();
-    if (this.titleTimer !== null) window.clearTimeout(this.titleTimer);
-    if (title) {
-      this.titleTimer = window.setTimeout(() => {
-        this.titleTimer = null;
-        this.state.chapterTitle = null;
-        this.emit();
-      }, 3600);
-    }
   }
 
   /** Wywoływane wyłącznie po kliknięciu i otwarciu skrzyni z biletem! */
@@ -120,10 +108,6 @@ export class UIManager {
   }
 
   public dispose(): void {
-    if (this.titleTimer !== null) {
-      window.clearTimeout(this.titleTimer);
-      this.titleTimer = null;
-    }
     if (this.revealTimer !== null) {
       window.clearTimeout(this.revealTimer);
       this.revealTimer = null;

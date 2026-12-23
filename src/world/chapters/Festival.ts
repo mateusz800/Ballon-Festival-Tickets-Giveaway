@@ -199,11 +199,8 @@ export class Festival extends Chapter {
     this.buildHall(ctx);
     this.buildPhotoWall(ctx);
     buildGate(ctx, this.group, -247, {
-      title: 'FESTIWAL',
       pillar: [0xffc72c, 0x111111],
       arch: [0xffc72c, 0xffffff, 0x111111, 0xff4f7b],
-      letters: 0x111111,
-      board: [0xffc72c, 0xffd23f],
     }, 4.2);
 
     for (let i = 0; i < 24; i++) {

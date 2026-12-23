@@ -60,11 +60,8 @@ export class Jungle extends Chapter {
     const { kit } = ctx;
     this.buildVineTrap();
     buildGate(ctx, this.group, -14, {
-      title: 'DŻUNGLA',
       pillar: [0x2f9a3e, 0x6cc04a],
       arch: [0x2f9a3e, 0xf7d046, 0x6cc04a, 0xff7a3d],
-      letters: 0x141414,
-      board: [0xffffff],
     });
 
     this.buildMonkeyTree(ctx);

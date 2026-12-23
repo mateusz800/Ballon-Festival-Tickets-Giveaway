@@ -3,16 +3,12 @@ import { WorldContext } from '../Context';
 import { heightAt, pathX } from '../Layout';
 import { BalloonMosaic } from '../Mosaic';
 
-const LETTER_BALLOON_RADIUS = 0.032;
+const CREST_BALLOON_RADIUS = 0.2;
 
 export interface GateStyle {
-  title: string;
   pillar: number[];
   arch: number[];
-  letters: number;
-  board: number[];
   finish?: 'latex' | 'pearl' | 'chrome' | 'glow';
-  textHeight?: number;
 }
 
 export function buildGate(ctx: WorldContext, group: THREE.Group, z: number, style: GateStyle, halfWidth = 3.3): BalloonMosaic {
@@ -38,10 +34,10 @@ export function buildGate(ctx: WorldContext, group: THREE.Group, z: number, styl
   ]);
   mosaic.curve(arch, r, style.arch, { cluster: true });
   ctx.physics.addCapsule(new THREE.Vector3(cx - halfWidth * 0.7, ground + apex - 0.5, z), new THREE.Vector3(cx + halfWidth * 0.7, ground + apex - 0.5, z), r * 2.2);
-  const right = new THREE.Vector3(1, 0, 0);
-  const signY = ground + apex + 0.95;
-  const width = mosaic.text(style.title, [cx, signY, z + 0.16], style.textHeight ?? 0.82, right, LETTER_BALLOON_RADIUS, style.letters, { finish: 'pearl' });
-  mosaic.panel([cx - width / 2 - 0.35, signY - 0.62, z], new THREE.Vector3(width + 0.7, 0, 0), new THREE.Vector3(0, 1.24, 0), 0.11, style.board, { scatter: true });
+  [-1, 0, 1].forEach((side) => {
+    const size = side === 0 ? 0.75 : 0.5;
+    mosaic.sphere([cx + side * 1.15, ground + apex + (side === 0 ? 0.85 : 0.5), z], size, CREST_BALLOON_RADIUS, style.arch);
+  });
   group.add(mosaic.build());
   ctx.culler.add(mosaic);
   return mosaic;

@@ -1,0 +1,53 @@
+{
+  "story": [
+    { "id": "story-spark", "from": 0.8, "to": 3.8, "text": "To jest Iskierka." },
+    { "id": "story-search", "from": 5.8, "to": 9.4, "text": "Iskierka szuka przyjaciół." },
+    { "id": "story-leaf", "from": 14.8, "to": 18.4, "text": "Ktoś woła… To Listek!" },
+    { "id": "story-comet", "from": 47.2, "to": 51.0, "text": "Och! Kometka!" },
+    { "id": "story-pearl", "from": 78.4, "to": 81.3, "text": "Ćśśś… Perełka śpi." },
+    { "id": "story-festival", "from": 89.4, "to": 93.4, "text": "Festiwal balonów!" }
+  ],
+  "finale": { "id": "finale", "text": "Niespodzianka! Lecimy na festiwal!" },
+  "prompts": {
+    "inflate": "Dotknij balonika!",
+    "vines": "Pomóż Listkowi!",
+    "liftoff": "Paluszkiem w górę!",
+    "untangle": "Pomóż Kometce!",
+    "jump": "Paluszkiem w dół!",
+    "pearl": "Puk, puk!",
+    "chest": "Otwórz skrzynię!"
+  },
+  "names": {
+    "elephant": "Słoń!",
+    "giraffe": "Żyrafa!",
+    "lion": "Lew!",
+    "flamingo": "Flaming!",
+    "frog": "Żabka!",
+    "monkey": "Małpka!",
+    "parrots": "Papugi!",
+    "rabbit": "Króliczek!",
+    "zebra": "Zebra!",
+    "fox": "Lisek!",
+    "cat": "Kotek!",
+    "dog": "Piesek!",
+    "duck": "Kaczuszka!",
+    "bird": "Ptaszek!",
+    "tower": "Wysoka wieża!",
+    "clock": "Zegar!",
+    "car": "Auto!",
+    "carousel": "Karuzela!",
+    "sheep": "Owieczka!",
+    "balloon": "Balon!",
+    "alien": "Ufoludek!",
+    "rocket": "Rakieta!",
+    "astronaut": "Kosmonauta!",
+    "turtle": "Żółw!",
+    "crab": "Krab!",
+    "dolphin": "Delfin!",
+    "octopus": "Ośmiornica!",
+    "fish": "Rybki!",
+    "seahorse": "Konik morski!",
+    "jellyfish": "Meduza!",
+    "whale": "Wieloryb!"
+  }
+}

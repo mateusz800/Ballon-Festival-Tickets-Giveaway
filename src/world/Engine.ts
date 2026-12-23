@@ -24,6 +24,7 @@ import { Placement } from './Placement';
 import { PostFX } from './PostFX';
 import { Sea } from './Sea';
 import { loadFestivalFont } from './festivalFont';
+import lines from '../narration/lines.json';
 import { ChapterId, STORY_DURATION, STORY_TIMES, captionAt, chapterAt } from './story';
 import { Terrain } from './Terrain';
 import { Textures } from './Textures';
@@ -37,7 +38,7 @@ export interface EngineEvents {
   onFriends(count: number): void;
   onVeil(opacity: number, night: number): void;
   onCaption(caption: string | null): void;
-  onChapter(id: ChapterId, title: string | null): void;
+  onChapter(id: ChapterId): void;
   onFlash(intensity: number): void;
   onChestOpened(): void;
 }
@@ -63,6 +64,8 @@ const FLIGHT_SPEED_START = 4;
 const FLIGHT_SPEED_FULL = 9;
 const LAND_CHAPTERS = new Set<ChapterId>(['prologue', 'jungle', 'city', 'ocean', 'festival']);
 const TELEPORT_DISTANCE = 6;
+const ARRIVAL_COLORS = [0xffca30, 0xff7fb5, 0x4fc3ff, 0x9be15d, 0xffffff];
+const ARRIVAL_DISTANCE = 7;
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -101,7 +104,7 @@ export class Engine {
   private frame = 0;
   private clock = new THREE.Clock();
   private lastChapter: ChapterId | null = null;
-  private lastCaption: string | null = null;
+  private lastCaption: string | undefined;
   private lastFlash = -1;
   private letterbox = 0;
   private pixelRatio = 1;
@@ -155,7 +158,10 @@ export class Engine {
     this.scene.add(hero.group);
     const interactions = new InteractionSystem(renderer.domElement, this.rig.camera, {
       onFirstGesture: () => audio.unlock(),
-      onTouched: (point) => this.acknowledgeTouch(point),
+      onTouched: (id, point) => {
+        audio.narrator.callName(id);
+        this.acknowledgeTouch(point);
+      },
       onFriendsChanged: (count) => this.events.onFriends(count),
     });
     this.scene.add(this.sea.group, this.lights.group);
@@ -175,7 +181,10 @@ export class Engine {
       quality: this.quality,
       culler: this.culler,
       heroOverride: null,
-      onChestOpened: () => this.events.onChestOpened(),
+      onChestOpened: () => {
+        audio.narrator.tell(lines.finale.id);
+        this.events.onChestOpened();
+      },
     };
     this.events.onProgress(26);
     await nextFrame();
@@ -277,6 +286,23 @@ export class Engine {
     this.ctx.particles.sparks.burst(point, 18, 2.2, new THREE.Color(0xffdf8a), 0.12, 0.7, 0.5, 1.6);
   }
 
+  private celebrateArrival(chapter: ChapterId): void {
+    this.ctx.audio.landArrival(chapter);
+    const { position } = this.rig.camera;
+    ARRIVAL_COLORS.forEach((color, i) => {
+      const angle = (i / ARRIVAL_COLORS.length) * Math.PI * 2;
+      const origin = this.forward.clone().multiplyScalar(ARRIVAL_DISTANCE).add(position);
+      origin.x += Math.cos(angle) * 2;
+      origin.y += Math.sin(angle) * 1.4;
+      this.ctx.particles.sparks.burst(origin, 24, 2.6, new THREE.Color(color), 0.16, 1.4, 0.6, 1.1);
+    });
+  }
+
+  private hushNarrator(): void {
+    this.ctx.audio.narrator.silence();
+    this.lastCaption = undefined;
+  }
+
   public start(): void {
     this.playing = true;
     this.ctx.interactions.enabled = true;
@@ -293,6 +319,7 @@ export class Engine {
 
   public restart(): void {
     this.time = 0;
+    this.hushNarrator();
     this.ctx.hero.farewell();
     this.ctx.particles.clear();
     this.ctx.interactions.reset();
@@ -308,6 +335,7 @@ export class Engine {
 
   public skipToFinale(): void {
     this.ctx.audio.unlock();
+    this.hushNarrator();
     this.time = STORY_TIMES.finaleSkipTarget;
     this.ctx.particles.clear();
     this.jungle.skipPast();
@@ -464,6 +492,7 @@ export class Engine {
     this.renderer.toneMappingExposure = ctx.atmosphere.exposure + ctx.atmosphere.flash * 0.6;
 
     const prompt = ctx.interactions.update(time, dt, this.holding);
+    ctx.audio.narrator.waitForTouch(prompt?.required ? prompt.id : null);
     const promptKey = prompt ? `${prompt.required}|${prompt.text}|${prompt.progress}` : '';
     if (promptKey !== this.lastPrompt) {
       this.lastPrompt = promptKey;
@@ -476,13 +505,15 @@ export class Engine {
       this.events.onVeil(veil, ctx.atmosphere.night);
     }
     const caption = captionAt(time);
-    if (caption !== this.lastCaption) {
-      this.lastCaption = caption;
-      this.events.onCaption(caption);
+    if (this.playing && caption?.id !== this.lastCaption) {
+      this.lastCaption = caption?.id;
+      if (caption) ctx.audio.narrator.tell(caption.id);
+      this.events.onCaption(caption?.text ?? null);
     }
     if (chapter.id !== this.lastChapter) {
+      if (this.playing && chapter.id !== 'prologue') this.celebrateArrival(chapter.id);
       this.lastChapter = chapter.id;
-      this.events.onChapter(chapter.id, chapter.title);
+      this.events.onChapter(chapter.id);
     }
     const flash = Math.round(ctx.atmosphere.flash * 100) / 100;
     if (flash !== this.lastFlash) {

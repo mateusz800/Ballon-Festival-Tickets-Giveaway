@@ -6,7 +6,6 @@ const CALENDAR_TITLE = 'World Balloon Festival';
 const CALENDAR_LOCATION = `${EVENT_CONFIG.venue}, ${EVENT_CONFIG.address}`;
 const CALENDAR_DETAILS = [
   `Wejście o ${EVENT_CONFIG.timeText}, najpóźniej do ${EVENT_CONFIG.lastEntryText}.`,
-  EVENT_CONFIG.directions.transit,
   'Pamiętaj o biletach!',
 ].join('\n');
 

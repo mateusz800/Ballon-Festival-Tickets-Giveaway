@@ -31,6 +31,7 @@ export interface TouchMarker {
 }
 
 export interface InteractionPrompt {
+  id: string;
   text: string;
   required: boolean;
   progress: string | null;
@@ -38,7 +39,7 @@ export interface InteractionPrompt {
 
 export interface InteractionEvents {
   onFirstGesture(): void;
-  onTouched(point: THREE.Vector3 | null): void;
+  onTouched(id: string, point: THREE.Vector3 | null): void;
   onFriendsChanged(count: number): void;
 }
 
@@ -112,7 +113,7 @@ export class InteractionSystem {
       this.friendIds.add(item.id);
       this.events.onFriendsChanged(this.friendIds.size);
     }
-    this.events.onTouched(point ?? this.locate(item)?.position ?? null);
+    this.events.onTouched(item.id, point ?? this.locate(item)?.position ?? null);
     item.onTap(point, object, instanceId);
   }
 
@@ -258,7 +259,7 @@ export class InteractionSystem {
     if (waiting) {
       const located = this.locate(waiting);
       if (located) this.markers.push(this.toMarker(located, true));
-      return waiting.hint ? { text: waiting.hint, required: true, progress: waiting.progress?.() ?? null } : null;
+      return waiting.hint ? { id: waiting.id, text: waiting.hint, required: true, progress: waiting.progress?.() ?? null } : null;
     }
     const nearby = this.items
       .filter((item) => this.active(item) && !this.touchedIds.has(item.id) && item.blockingAt === undefined)
@@ -268,7 +269,7 @@ export class InteractionSystem {
       .slice(0, MAX_OPTIONAL_MARKERS);
     this.markers = nearby.map((located) => this.toMarker(located, false));
     const hinted = nearby.find((located) => located.item.hint);
-    return hinted ? { text: hinted.item.hint!, required: false, progress: null } : null;
+    return hinted ? { id: hinted.item.id, text: hinted.item.hint!, required: false, progress: null } : null;
   }
 
   private runHoldTimer(waiting: Interactable | null, dt: number, holding: boolean): void {

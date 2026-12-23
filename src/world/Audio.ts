@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Narrator } from './Narrator';
 import { ChapterId } from './story';
 
 type Vec = THREE.Vector3 | null;
@@ -31,7 +32,19 @@ const MUSIC: Record<ChapterId, MusicCue> = {
   festival: { bpm: 104, chords: [[-16, -9, -4, 0], [-11, -4, 1, 5], [-21, -14, -9, -5], [-14, -7, -2, 3]], melody: [12, 14, 15, 19, 17, 15, 14, 12], pad: 0.12, pluck: 0.15, bass: 0.12, pulse: 0.09 },
 };
 
+const SFX_LEVEL = 0.75;
+const MUSIC_LEVEL = 0.7;
+const AMBIENT_LEVEL = 0.8;
+const REVERB_LEVEL = 0.5;
+const MUSIC_LOOKAHEAD_SECONDS = 0.25;
+const SPEECH_DUCKING = { sfx: 0.5, music: 0.35, ambient: 0.45, reverb: 0.35 } as const;
+const DUCK_IN_SECONDS = 0.2;
+const DUCK_OUT_SECONDS = 0.9;
+const ARRIVAL_RISE_SECONDS = 1.6;
+const ARRIVAL_FADE_SECONDS = 3.4;
+
 export class AudioEngine {
+  public readonly narrator = new Narrator();
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
@@ -44,7 +57,7 @@ export class AudioEngine {
   private layers = new Map<string, AmbientLayer>();
   private muted = false;
   private chapter: ChapterId = 'prologue';
-  private stepTimer = 0;
+  private nextStepAt = 0;
   private step = 0;
   private chirpTimer = 1;
   private cricketTimer = 0.5;
@@ -81,20 +94,21 @@ export class AudioEngine {
     this.sfx = ctx.createGain();
     this.music = ctx.createGain();
     this.ambient = ctx.createGain();
-    this.sfx.gain.value = 1;
-    this.music.gain.value = 0.55;
-    this.ambient.gain.value = 0.8;
+    this.sfx.gain.value = SFX_LEVEL;
+    this.music.gain.value = MUSIC_LEVEL;
+    this.ambient.gain.value = AMBIENT_LEVEL;
     this.sfx.connect(this.master);
     this.music.connect(this.master);
     this.ambient.connect(this.master);
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.impulse(2.6, 2.4);
     this.reverbSend = ctx.createGain();
-    this.reverbSend.gain.value = 0.5;
+    this.reverbSend.gain.value = REVERB_LEVEL;
     this.reverbSend.connect(this.reverb).connect(this.master);
     this.noise = this.makeNoise(false);
     this.brown = this.makeNoise(true);
     this.createAmbientLayers();
+    this.narrator.connect(ctx, this.master, this.reverb);
   }
 
   private impulse(seconds: number, decay: number): AudioBuffer {
@@ -330,20 +344,37 @@ export class AudioEngine {
     this.setLayer('cicada', chapter === 'jungle' ? 0.03 : 0);
     this.layers.forEach((layer) => layer.gain.gain.setTargetAtTime(layer.target, ctx.currentTime, 0.9));
 
+    this.narrator.update(dt);
+    this.duckForSpeech();
+
     if (!playing) return;
-    this.scheduleMusic(dt);
+    this.scheduleMusic();
     this.scheduleNature(dt, camera);
   }
 
-  private scheduleMusic(dt: number): void {
-    const cue = MUSIC[this.chapter];
-    const stepDur = 60 / cue.bpm / 2;
-    this.stepTimer -= dt;
-    if (this.stepTimer > 0) return;
-    this.stepTimer += stepDur;
-    if (this.stepTimer < 0) this.stepTimer = stepDur;
-    const ctx = this.ctx!;
-    const t = ctx.currentTime + 0.05;
+  private duckForSpeech(): void {
+    const now = this.ctx!.currentTime;
+    const speaking = this.narrator.isSpeaking;
+    const glide = speaking ? DUCK_IN_SECONDS : DUCK_OUT_SECONDS;
+    const settle = (node: GainNode, level: number, ducked: number) => node.gain.setTargetAtTime(speaking ? level * ducked : level, now, glide);
+    settle(this.sfx!, SFX_LEVEL, SPEECH_DUCKING.sfx);
+    settle(this.music!, MUSIC_LEVEL, SPEECH_DUCKING.music);
+    settle(this.ambient!, AMBIENT_LEVEL, SPEECH_DUCKING.ambient);
+    settle(this.reverbSend!, REVERB_LEVEL, SPEECH_DUCKING.reverb);
+  }
+
+  private scheduleMusic(): void {
+    const now = this.ctx!.currentTime;
+    if (this.nextStepAt < now) this.nextStepAt = now + 0.05;
+    while (this.nextStepAt < now + MUSIC_LOOKAHEAD_SECONDS) {
+      const cue = MUSIC[this.chapter];
+      const stepDur = 60 / cue.bpm / 2;
+      this.playMusicStep(cue, stepDur, this.nextStepAt);
+      this.nextStepAt += stepDur;
+    }
+  }
+
+  private playMusicStep(cue: MusicCue, stepDur: number, t: number): void {
     const bar = Math.floor(this.step / 8);
     const chord = cue.chords[bar % cue.chords.length];
     const inBar = this.step % 8;
@@ -1114,6 +1145,44 @@ export class AudioEngine {
     });
   }
 
+  public landArrival(chapter: ChapterId): void {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime;
+    const chord = MUSIC[chapter].chords[0];
+    const peak = t + ARRIVAL_RISE_SECONDS;
+    chord.forEach((n) => this.stringSwell(NOTE(n), t, 0.09));
+    this.stringSwell(NOTE(chord[0] + 24), t, 0.05);
+    this.bassNote(NOTE(chord[0] - 12), peak, ARRIVAL_FADE_SECONDS, 0.3);
+    [...chord, ...chord.map((n) => n + 12)].forEach((n, i) => this.pluck(NOTE(n + 24), peak + i * 0.09, 0.06, true));
+  }
+
+  private stringSwell(freq: number, t: number, vol: number): void {
+    const ctx = this.ctx!;
+    const peak = t + ARRIVAL_RISE_SECONDS;
+    const end = peak + ARRIVAL_FADE_SECONDS;
+    const brightness = ctx.createBiquadFilter();
+    brightness.type = 'lowpass';
+    brightness.frequency.setValueAtTime(350, t);
+    brightness.frequency.exponentialRampToValueAtTime(2600, peak);
+    brightness.frequency.exponentialRampToValueAtTime(500, end);
+    const level = ctx.createGain();
+    level.gain.setValueAtTime(0, t);
+    level.gain.linearRampToValueAtTime(vol, peak);
+    level.gain.linearRampToValueAtTime(0, end);
+    [-9, 0, 8].forEach((detune) => {
+      const string = ctx.createOscillator();
+      string.type = 'sawtooth';
+      string.frequency.value = freq;
+      string.detune.value = detune;
+      string.connect(brightness);
+      string.start(t);
+      string.stop(end);
+    });
+    brightness.connect(level);
+    level.connect(this.music!);
+    level.connect(this.reverbSend!);
+  }
+
   private click(position: THREE.Vector3, freq: number, vol: number): void {
     if (!this.ready()) return;
     const t = this.ctx!.currentTime;
@@ -1133,10 +1202,11 @@ export class AudioEngine {
 
   public resetTimers(): void {
     this.step = 0;
-    this.stepTimer = 0;
+    this.nextStepAt = 0;
   }
 
   public dispose(): void {
+    this.narrator.dispose();
     if (this.ctx) void this.ctx.close();
     this.ctx = null;
     this.layers.clear();

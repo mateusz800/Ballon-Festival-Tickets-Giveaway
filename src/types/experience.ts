@@ -36,5 +36,4 @@ export interface ExperienceUIState {
   friends: number;
   showInvitation: boolean;
   caption: string | null;
-  chapterTitle: string | null;
 }

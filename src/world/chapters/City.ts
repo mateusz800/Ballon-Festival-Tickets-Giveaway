@@ -66,12 +66,8 @@ export class City extends Chapter {
   public build(ctx: WorldContext): void {
     this.ctx = ctx;
     buildGate(ctx, this.group, -66, {
-      title: 'ARCHITEKTURA',
       pillar: [0xffca30, 0xffffff],
       arch: [0xffca30, 0xffffff, 0xff7fb5, 0x4fb3e8],
-      letters: 0x141414,
-      board: [0xffffff],
-      textHeight: 0.62,
     });
     this.buildCrane();
     this.buildEiffel();

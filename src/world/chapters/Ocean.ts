@@ -77,13 +77,9 @@ export class Ocean extends Chapter {
   public build(ctx: WorldContext): void {
     this.ctx = ctx;
     buildGate(ctx, this.group, -197, {
-      title: 'WODNY ŚWIAT',
       pillar: [0x4fc3ff, 0xc9ccd3],
       arch: [0x4fc3ff, 0xffffff, 0x1b998b, 0xc9ccd3],
-      letters: 0x141414,
-      board: [0xffffff],
       finish: 'pearl',
-      textHeight: 0.62,
     });
     this.buildOctopus();
     this.buildShip();
