@@ -1,42 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Volume2, VolumeX, RotateCcw, Ticket, X, Download, CheckCircle2 } from 'lucide-react';
 import { EVENT_CONFIG } from './config/eventConfig';
-import { AnimationController } from './core/AnimationController';
-import { AudioManager } from './core/AudioManager';
-import { BalloonArtObjects } from './core/BalloonArtObjects';
-import { BalloonMaterials } from './core/BalloonMaterials';
-import { CameraController } from './core/CameraController';
-import { InteractionManager } from './core/InteractionManager';
-import { SceneManager } from './core/SceneManager';
 import { TicketManager } from './tickets/TicketManager';
 import { ExperienceUIState } from './types/experience';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { PWAInstallButton } from './ui/PWAInstallButton';
 import { UIManager } from './ui/UIManager';
-
-function detectSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return { supported: false, isSoftwareGl: true };
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return {
-      supported: true,
-      isSoftwareGl: /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu),
-    };
-  } catch {
-    return { supported: false, isSoftwareGl: true };
-  }
-}
+import { Engine } from './world/Engine';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -44,24 +14,20 @@ export default function App() {
   const ticketManager = useMemo(() => new TicketManager(), []);
   const uiManager = useMemo(() => new UIManager(), []);
 
-  const engineRefs = useRef<{
-    animation?: AnimationController;
-    audio?: AudioManager;
-    sceneManager?: SceneManager;
-    interactions?: InteractionManager;
-    cameraController?: CameraController;
-  }>({});
+  const engineRef = useRef<Engine | null>(null);
 
   const [uiState, setUiState] = useState<ExperienceUIState>({
     loadingProgress: 0,
     isReady: false,
     webglError: false,
-    activeScene: 'birth',
+    activeScene: 'prologue',
     elapsed: 0,
     isMuted: false,
     interactionHint: null,
     showInvitation: false,
     showInvitationDetails: false,
+    caption: null,
+    chapterTitle: null,
   });
 
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
@@ -83,247 +49,58 @@ export default function App() {
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
-
-    const { supported, isSoftwareGl } = detectSoftwareWebGL();
-    if (!supported) {
+    if (!Engine.isSupported()) {
       uiManager.showWebGLError();
       return;
     }
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
+    let cancelled = false;
+    const engine = new Engine(mount, {
+      onProgress: (pct) => uiManager.setLoadingProgress(pct),
+      onReady: () => {
+        if (cancelled) return;
+        uiManager.markReady();
+        engine.start();
+      },
+      onHint: (hint) => uiManager.setInteractionHint(hint),
+      onCaption: (caption) => uiManager.setCaption(caption),
+      onChapter: (id, title) => uiManager.setChapter(id, title),
+      onFlash: (intensity) => {
+        if (flashOverlayRef.current) flashOverlayRef.current.style.opacity = String(Math.min(0.85, intensity * 0.55));
+      },
+      onChestOpened: () => uiManager.revealInvitationAfterChest(),
     });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.filter = 'contrast(1.16) saturate(1.18)';
-    mount.appendChild(renderer.domElement);
-
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    pmremGenerator.dispose();
-
-    const audio = new AudioManager();
-    const animation = new AnimationController();
-    const cameraController = new CameraController(window.innerWidth / window.innerHeight);
-    const materials = new BalloonMaterials(isSoftwareGl);
-    const art = new BalloonArtObjects(materials);
-    const interactions = new InteractionManager(
-      renderer.domElement,
-      cameraController.camera,
-      audio,
-      (hint) => uiManager.setInteractionHint(hint)
-    );
-    const sceneManager = new SceneManager(
-      art,
-      materials,
-      audio,
-      interactions,
-      isSoftwareGl,
-      () => uiManager.revealInvitationAfterChest()
-    );
-    sceneManager.world.environment = envTarget.texture;
-
-    let composer: EffectComposer | null = null;
-    if (!isSoftwareGl) {
-      composer = new EffectComposer(renderer);
-      composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      composer.setSize(window.innerWidth, window.innerHeight);
-      composer.addPass(new RenderPass(sceneManager.world, cameraController.camera));
-      const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
-        0.055,
-        0.22,
-        1.02
-      );
-      composer.addPass(bloomPass);
-      composer.addPass(new OutputPass());
-    }
-
-    engineRefs.current = { animation, audio, sceneManager, interactions, cameraController };
-
-    animation.onQualityChange((quality) => {
-      if (isSoftwareGl) return;
-      const ratio =
-        quality === 'low' ? 1 : quality === 'medium' ? 1.35 : Math.min(window.devicePixelRatio, 2);
-      renderer.setPixelRatio(ratio);
-      composer?.setPixelRatio(ratio);
+    engineRef.current = engine;
+    if (import.meta.env.DEV) Object.assign(window, { balloonEngine: engine });
+    engine.init().catch((error: unknown) => {
+      console.error(error);
+      if (!cancelled) uiManager.showWebGLError();
     });
-
-    sceneManager.preloadUpTo(isSoftwareGl ? 1 : 5, (pct) => uiManager.setLoadingProgress(pct));
-    if (!isSoftwareGl) {
-      renderer.compile(sceneManager.world, cameraController.camera);
-    }
-
-    const readyTimer = window.setTimeout(() => {
-      uiManager.markReady();
-      animation.start();
-    }, 350);
-
-    const handleResize = () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      composer?.setSize(window.innerWidth, window.innerHeight);
-      cameraController.updateResponsiveFov(window.innerWidth / window.innerHeight);
-    };
-    window.addEventListener('resize', handleResize);
-
-    const handleVisibility = () => {
-      if (document.hidden) {
-        animation.pause();
-        audio.setSuspendedByVisibility(true);
-      } else {
-        animation.resume();
-        audio.setSuspendedByVisibility(false);
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      animation.pause();
-    };
-    const handleContextRestored = () => {
-      animation.resume();
-    };
-    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
-
-    let frameId = 0;
-    let disposed = false;
-    let ambientTime = 0;
-    const clock = new THREE.Clock();
-
-    const afterDraw = (cb: () => void) => {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (!gl.fenceSync) {
-        frameId = window.setTimeout(cb, 80);
-        return;
-      }
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) return;
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    };
-
-    const tick = () => {
-      if (disposed) return;
-      const rawDelta = Math.min(clock.getDelta(), 0.08);
-      if (animation.isPlaying) {
-        ambientTime += rawDelta;
-      }
-      const blockingAt = interactions.getBlockingCheckpoint(animation.elapsed);
-      const assemblyHold =
-        animation.getActiveSceneId() === 'birth' && sceneManager.isAssemblyHolding();
-      const delta =
-        blockingAt !== null
-          ? (() => {
-              animation.jumpTo(blockingAt);
-              return rawDelta;
-            })()
-          : assemblyHold
-            ? rawDelta
-            : animation.step(rawDelta);
-      const activeScene = animation.getActiveSceneId();
-
-      cameraController.update(animation.normalized, ambientTime, delta);
-      sceneManager.update(activeScene, ambientTime, delta, cameraController.camera);
-      interactions.update(animation.elapsed, rawDelta);
-      audio.update(activeScene, rawDelta);
-      uiManager.syncTimeline(activeScene, animation.elapsed);
-      if (flashOverlayRef.current) {
-        const flash = sceneManager.getFlashIntensity();
-        flashOverlayRef.current.style.opacity = flash > 0.005 ? String(Math.min(1, flash * 0.98)) : '0';
-      }
-
-      if (composer) {
-        composer.render();
-      } else {
-        renderer.render(sceneManager.world, cameraController.camera);
-      }
-
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        frameId = requestAnimationFrame(tick);
-      }
-    };
-
-    tick();
-
     return () => {
-      disposed = true;
-      window.clearTimeout(readyTimer);
-      cancelAnimationFrame(frameId);
-      window.clearTimeout(frameId);
-      window.removeEventListener('resize', handleResize);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
-      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
-
-      interactions.dispose();
-      audio.dispose();
-      art.dispose();
-      materials.dispose();
-      envTarget.dispose();
-      composer?.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === mount) {
-        mount.removeChild(renderer.domElement);
-      }
+      cancelled = true;
+      engine.dispose();
+      engineRef.current = null;
     };
   }, [uiManager]);
 
   const handleToggleMute = () => {
-    const audio = engineRefs.current.audio;
-    if (!audio) return;
-    audio.unlock();
-    const muted = audio.toggleMute();
-    uiManager.setMuted(muted);
+    const engine = engineRef.current;
+    if (!engine) return;
+    uiManager.setMuted(engine.toggleMute());
   };
 
   const handleSkipToInvitation = () => {
-    const { animation, audio, cameraController } = engineRefs.current;
-    audio?.unlock();
-    if (animation && cameraController) {
-      animation.jumpTo(45.1);
-      cameraController.snapTo(animation.normalized);
-    }
+    engineRef.current?.skipToFinale();
   };
 
   const handleReplay = () => {
-    const { animation, sceneManager, interactions, cameraController } = engineRefs.current;
     setTicketModalOpen(false);
     setTicketVerified(false);
     setTicketError(null);
     setDownloadNotice(null);
     ticketManager.clearVerified();
     uiManager.hideInvitation();
-    if (flashOverlayRef.current) {
-      flashOverlayRef.current.style.opacity = '0';
-    }
-    if (animation && sceneManager && interactions && cameraController) {
-      animation.reset();
-      sceneManager.resetAll();
-      interactions.resetAll();
-      cameraController.snapTo(0);
-    }
+    if (flashOverlayRef.current) flashOverlayRef.current.style.opacity = '0';
+    engineRef.current?.restart();
   };
 
   const handleVerifyDob = async (e: React.FormEvent) => {
@@ -358,10 +135,9 @@ export default function App() {
       {/* Izolowany kontener WebGL */}
       <div ref={canvasMountRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Delikatny, miękki powiew białego światła podczas budzenia się świata */}
       <div
         ref={flashOverlayRef}
-        className="pointer-events-none fixed inset-0 z-20 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.95)_0%,rgba(235,244,255,0.55)_45%,rgba(200,220,255,0)_100%)]"
+        className="pointer-events-none fixed inset-0 z-20 bg-[radial-gradient(circle_at_50%_20%,rgba(235,240,255,0.9)_0%,rgba(200,215,255,0.4)_55%,rgba(180,200,255,0.1)_100%)] mix-blend-screen"
         style={{ opacity: 0 }}
       />
 
@@ -371,7 +147,7 @@ export default function App() {
           <div className="w-full max-w-xs text-center">
             <div className="animate-gentle-float mx-auto mb-5 h-14 w-11 rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff6c2,#f6c95b_55%,#d99b26)] shadow-[0_0_28px_rgba(246,201,91,0.4)]" />
             <p className="mb-4 text-sm tracking-wide text-[#c6cde0]">
-              Przygotowujemy świat z balonów…
+              Pompujemy balony i budzimy świat…
             </p>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
               <div
@@ -415,19 +191,34 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center px-6">
+            <h2
+              key={uiState.chapterTitle ?? 'none'}
+              className={`font-display text-center text-2xl italic tracking-wide text-[#fff4d6] drop-shadow-[0_2px_18px_rgba(0,0,0,0.7)] sm:text-4xl ${uiState.chapterTitle ? 'animate-chapter-title' : 'opacity-0'}`}
+            >
+              {uiState.chapterTitle}
+            </h2>
+          </div>
+
+          <div className="flex flex-col items-center gap-3">
             {uiState.interactionHint && (
-              <div className="animate-gentle-float rounded-full border border-[#f6c95b]/45 bg-[#101424]/88 px-5 py-2.5 text-sm font-medium tracking-wide text-[#fff8de] shadow-xl">
+              <div className="animate-gentle-float rounded-full border border-[#f6c95b]/45 bg-[#101424]/80 px-5 py-2.5 text-sm font-medium tracking-wide text-[#fff8de] shadow-xl backdrop-blur-sm">
                 {uiState.interactionHint}
               </div>
             )}
+            <p
+              key={uiState.caption ?? 'empty'}
+              className={`font-display max-w-2xl text-balance text-center text-base italic leading-snug text-[#f8f3e6] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)] sm:text-xl ${uiState.caption ? 'animate-caption' : 'opacity-0'}`}
+            >
+              {uiState.caption ?? '\u00a0'}
+            </p>
           </div>
         </div>
       )}
 
       {/* Scena 6: Zaproszenie */}
       {uiState.showInvitation && !ticketModalOpen && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#090b15]/78 p-4">
+        <div className="animate-fade-in fixed inset-0 z-20 flex items-center justify-center bg-[#090b15]/55 p-4 backdrop-blur-[2px]">
           <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#111526]/95 p-7 text-center shadow-2xl sm:p-8">
             <p className="font-display text-xl italic text-[#ffe8a3]">
               Mam dla Ciebie coś wyjątkowego…

@@ -49,3 +49,64 @@
     animation: none;
   }
 }
+
+@keyframes captionIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.animate-caption {
+  animation: captionIn 0.9s ease-out both;
+}
+
+@keyframes chapterTitle {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.02em;
+    filter: blur(6px);
+  }
+  20%,
+  75% {
+    opacity: 1;
+    letter-spacing: 0.08em;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.1em;
+    filter: blur(4px);
+  }
+}
+
+.animate-chapter-title {
+  animation: chapterTitle 3.6s ease-in-out both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.8s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-caption,
+  .animate-chapter-title,
+  .animate-fade-in {
+    animation-duration: 0.01s;
+  }
+}

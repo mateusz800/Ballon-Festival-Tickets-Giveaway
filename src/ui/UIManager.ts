@@ -1,4 +1,5 @@
-import { ExperienceUIState, SceneId } from '../types/experience';
+import { ExperienceUIState } from '../types/experience';
+import { ChapterId } from '../world/story';
 
 /**
  * UIManager utrzymuje zsynchronizowany stan HUD, karty zaproszenia oraz komunikatów
@@ -9,13 +10,16 @@ export class UIManager {
     loadingProgress: 0,
     isReady: false,
     webglError: false,
-    activeScene: 'birth',
+    activeScene: 'prologue',
     elapsed: 0,
     isMuted: false,
     interactionHint: null,
     showInvitation: false,
     showInvitationDetails: false,
+    caption: null,
+    chapterTitle: null,
   };
+  private titleTimer: number | null = null;
 
   private detailTimer: number | null = null;
   private revealTimer: number | null = null;
@@ -63,17 +67,24 @@ export class UIManager {
     this.emit();
   }
 
-  public syncTimeline(activeScene: SceneId, elapsed: number): void {
-    let dirty = false;
-    if (this.state.activeScene !== activeScene) {
-      this.state.activeScene = activeScene;
-      dirty = true;
+  public setCaption(caption: string | null): void {
+    if (this.state.caption === caption) return;
+    this.state.caption = caption;
+    this.emit();
+  }
+
+  public setChapter(id: ChapterId, title: string | null): void {
+    this.state.activeScene = id;
+    this.state.chapterTitle = title;
+    this.emit();
+    if (this.titleTimer !== null) window.clearTimeout(this.titleTimer);
+    if (title) {
+      this.titleTimer = window.setTimeout(() => {
+        this.titleTimer = null;
+        this.state.chapterTitle = null;
+        this.emit();
+      }, 3600);
     }
-    if (Math.abs(this.state.elapsed - elapsed) >= 0.4) {
-      this.state.elapsed = elapsed;
-      dirty = true;
-    }
-    if (dirty) this.emit();
   }
 
   /** Wywoływane wyłącznie po kliknięciu i otwarciu skrzyni z biletem! */
@@ -104,11 +115,15 @@ export class UIManager {
     this.state.showInvitation = false;
     this.state.showInvitationDetails = false;
     this.state.elapsed = 0;
-    this.state.activeScene = 'birth';
+    this.state.activeScene = 'prologue';
     this.emit();
   }
 
   public dispose(): void {
+    if (this.titleTimer !== null) {
+      window.clearTimeout(this.titleTimer);
+      this.titleTimer = null;
+    }
     if (this.detailTimer !== null) {
       window.clearTimeout(this.detailTimer);
       this.detailTimer = null;
