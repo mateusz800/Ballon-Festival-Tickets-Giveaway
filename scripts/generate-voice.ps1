@@ -78,7 +78,6 @@ $clips = [ordered]@{}
 $lines.story | ForEach-Object { $clips[$_.id] = $_.text }
 $clips[$lines.finale.id] = $lines.finale.text
 $lines.prompts.PSObject.Properties | ForEach-Object { $clips["prompt-$($_.Name)"] = $_.Value }
-$lines.names.PSObject.Properties | ForEach-Object { $clips["name-$($_.Name)"] = $_.Value }
 
 foreach ($id in $clips.Keys | Where-Object { $_ -like $Only }) {
   $text = [Security.SecurityElement]::Escape($clips[$id])

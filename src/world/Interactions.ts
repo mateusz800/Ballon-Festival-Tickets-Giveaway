@@ -39,7 +39,7 @@ export interface InteractionPrompt {
 
 export interface InteractionEvents {
   onFirstGesture(): void;
-  onTouched(id: string, point: THREE.Vector3 | null): void;
+  onTouched(point: THREE.Vector3 | null): void;
   onFriendsChanged(count: number): void;
 }
 
@@ -113,7 +113,7 @@ export class InteractionSystem {
       this.friendIds.add(item.id);
       this.events.onFriendsChanged(this.friendIds.size);
     }
-    this.events.onTouched(item.id, point ?? this.locate(item)?.position ?? null);
+    this.events.onTouched(point ?? this.locate(item)?.position ?? null);
     item.onTap(point, object, instanceId);
   }
 

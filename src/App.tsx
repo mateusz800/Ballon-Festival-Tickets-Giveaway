@@ -95,10 +95,12 @@ export default function App() {
     };
   }, [uiManager]);
 
-  const handleStart = () => {
+  const handleStart = async () => {
     const engine = engineRef.current;
     if (!engine) return;
     engine.unlockAudio();
+    await engine.enableMotionLook();
+    if (engineRef.current !== engine) return;
     engine.start();
     uiManager.markStarted();
   };

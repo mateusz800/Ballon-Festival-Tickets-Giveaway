@@ -18,6 +18,7 @@ import { CullRegistry } from './Instancing';
 import { InteractionPrompt, InteractionSystem, TouchMarker } from './Interactions';
 import { CLOUD_DECK, SEA } from './Layout';
 import { LightRig } from './Lights';
+import { MotionLook } from './MotionLook';
 import { Motes } from './Motes';
 import { Particles } from './Particles';
 import { PhysicsWorld } from './Physics';
@@ -99,6 +100,7 @@ export class Engine {
   private ocean!: Ocean;
   private readonly sea = new Sea();
   private readonly lights = new LightRig();
+  private readonly motionLook = new MotionLook();
   private motes!: Motes;
   private particles!: Particles;
   private atmosphere!: Atmosphere;
@@ -178,10 +180,7 @@ export class Engine {
     this.scene.add(hero.group);
     const interactions = new InteractionSystem(renderer.domElement, this.rig.camera, {
       onFirstGesture: () => audio.unlock(),
-      onTouched: (id, point) => {
-        audio.narrator.callName(id);
-        this.acknowledgeTouch(point);
-      },
+      onTouched: (point) => this.acknowledgeTouch(point),
       onFriendsChanged: (count) => this.events.onFriends(count),
     });
     this.scene.add(this.sea.group, this.lights.group);
@@ -337,6 +336,10 @@ export class Engine {
     this.ctx?.audio.unlock();
   }
 
+  public enableMotionLook(): Promise<void> {
+    return this.motionLook.enable();
+  }
+
   public restart(): void {
     this.time = 0;
     this.hushNarrator();
@@ -487,6 +490,8 @@ export class Engine {
     this.previousAnchor.copy(this.formation.anchor);
     this.formation.update(time, dt, camera, ctx.interactions.markers, ctx.hero.friends);
     this.carryHeroInFlight(dt);
+    this.motionLook.update(dt);
+    this.motionLook.turn(camera);
     camera.getWorldDirection(this.forward);
     this.showSurroundings(time);
 
@@ -569,6 +574,7 @@ export class Engine {
 
   public dispose(): void {
     this.disposed = true;
+    this.motionLook.dispose();
     cancelAnimationFrame(this.frame);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibility);

@@ -1,6 +1,6 @@
 import lines from '../narration/lines.json';
 
-type SpeechKind = 'story' | 'prompt' | 'name';
+type SpeechKind = 'story' | 'prompt';
 
 interface Speech {
   clip: string;
@@ -16,45 +16,15 @@ const VOICE_LEVEL = 1.15;
 const INTERRUPT_FADE_SECONDS = 0.08;
 const PROMPT_PATIENCE_SECONDS = 2.5;
 const PROMPT_REPEAT_SECONDS = 15;
-const QUIET_BEFORE_NAME_SECONDS = 5;
 const WARMTH = { frequency: 190, gain: 3 };
 const SOFTNESS = { frequency: 6500, gain: -3 };
 const ROOM_LEVEL = 0.14;
-const NAME_PATIENCE_SECONDS = 1.6;
-
-const CREATURE_NAMES: Record<string, string> = {
-  'street-cat': 'cat',
-  'space-cat': 'cat',
-  'street-dog': 'dog',
-  pigeon: 'bird',
-  geese: 'bird',
-  gulls: 'bird',
-  eiffel: 'tower',
-  bigben: 'clock',
-  'cloud-sheep': 'sheep',
-  'sky-balloon': 'balloon',
-  ufo: 'alien',
-  school: 'fish',
-  jelly: 'jellyfish',
-  'parade-0': 'rabbit',
-  'parade-1': 'rabbit',
-  'parade-2': 'cat',
-  'parade-3': 'zebra',
-  'parade-4': 'zebra',
-};
-
-function nameClipFor(interactionId: string): string | null {
-  const kind = interactionId.replace(/^guest-/, '').replace(/-\d+$/, '');
-  const name = CREATURE_NAMES[interactionId] ?? CREATURE_NAMES[kind] ?? kind;
-  return name in lines.names ? `name-${name}` : null;
-}
 
 function allClips(): string[] {
   return [
     ...lines.story.map((line) => line.id),
     lines.finale.id,
     ...Object.keys(lines.prompts).map((id) => `prompt-${id}`),
-    ...Object.keys(lines.names).map((id) => `name-${id}`),
   ];
 }
 
@@ -75,11 +45,8 @@ export class Narrator {
   private readonly unavailable = new Set<string>();
   private playing: PlayingSpeech | null = null;
   private storyQueue: string[] = [];
-  private pendingName: { clip: string; patience: number } | null = null;
   private prompt: string | null = null;
   private promptDelay = 0;
-  private quietFor = QUIET_BEFORE_NAME_SECONDS;
-  private readonly namesCalled = new Set<string>();
 
   public get isSpeaking(): boolean {
     return this.playing !== null;
@@ -118,16 +85,9 @@ export class Narrator {
 
   public tell(clip: string): void {
     this.storyQueue.push(clip);
-    this.pendingName = null;
     if (!this.playing || this.playing.kind === 'story') return;
-    if (this.playing.kind === 'prompt') this.promptDelay = 0;
+    this.promptDelay = 0;
     this.interrupt();
-  }
-
-  public callName(interactionId: string): void {
-    const clip = nameClipFor(interactionId);
-    if (!clip || this.namesCalled.has(clip) || this.quietFor < QUIET_BEFORE_NAME_SECONDS) return;
-    this.pendingName = { clip, patience: NAME_PATIENCE_SECONDS };
   }
 
   public waitForTouch(interactionId: string | null): void {
@@ -138,11 +98,6 @@ export class Narrator {
 
   public update(dt: number): void {
     this.promptDelay -= dt;
-    if (this.pendingName) {
-      this.pendingName.patience -= dt;
-      if (this.pendingName.patience <= 0) this.pendingName = null;
-    }
-    this.quietFor = this.playing ? 0 : this.quietFor + dt;
     if (this.playing) return;
     const next = this.nextSpeech();
     if (next) this.speak(next);
@@ -161,12 +116,6 @@ export class Narrator {
     if (this.prompt && this.promptDelay <= 0) {
       this.promptDelay = PROMPT_REPEAT_SECONDS;
       return { clip: `prompt-${this.prompt}`, kind: 'prompt' };
-    }
-    if (this.pendingName) {
-      const { clip } = this.pendingName;
-      this.pendingName = null;
-      this.namesCalled.add(clip);
-      return { clip, kind: 'name' };
     }
     return null;
   }
@@ -200,11 +149,8 @@ export class Narrator {
   public silence(): void {
     this.interrupt();
     this.storyQueue = [];
-    this.pendingName = null;
     this.prompt = null;
     this.promptDelay = 0;
-    this.quietFor = QUIET_BEFORE_NAME_SECONDS;
-    this.namesCalled.clear();
   }
 
   public dispose(): void {
