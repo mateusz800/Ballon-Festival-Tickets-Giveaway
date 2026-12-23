@@ -5,27 +5,29 @@ export interface Animal {
   root: THREE.Group;
   sculpture: Sculpture;
   reactAge: number;
+  gait: number;
   react(): void;
   update(time: number, dt: number): void;
 }
 
-function makeAnimal(sculpture: Sculpture, animate: (s: Sculpture, time: number, dt: number, reactAge: number) => void): Animal {
+export function makeAnimal(sculpture: Sculpture, animate: (s: Sculpture, time: number, dt: number, reactAge: number, gait: number) => void): Animal {
   const animal: Animal = {
     root: sculpture.root,
     sculpture,
     reactAge: 99,
+    gait: 0,
     react() {
       animal.reactAge = 0;
     },
     update(time, dt) {
       animal.reactAge += dt;
-      animate(sculpture, time, dt, animal.reactAge);
+      animate(sculpture, time, dt, animal.reactAge, animal.gait);
     },
   };
   return animal;
 }
 
-function hop(reactAge: number, height: number, duration: number): number {
+export function hop(reactAge: number, height: number, duration: number): number {
   if (reactAge >= duration) return 0;
   const t = reactAge / duration;
   return Math.sin(t * Math.PI) * height;
@@ -36,7 +38,7 @@ function squash(reactAge: number): number {
   return 1 + Math.sin(reactAge * 18) * 0.06 * (1 - reactAge / 0.9);
 }
 
-function legs(s: Sculpture, names: string[], phase: number, amount: number): void {
+export function legs(s: Sculpture, names: string[], phase: number, amount: number): void {
   names.forEach((n, i) => {
     const part = s.parts.get(n);
     if (part) part.rotation.z = Math.sin(phase + (i % 2 === 0 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * amount;
@@ -66,7 +68,7 @@ export function createDog(kit: BalloonKit, color: number = PALETTE.red): Animal 
   s.ball([1.0, 1.34, 0], 0.055, PALETTE.black, 'head');
   s.part('tail', 'body', [-0.44, 0.9, 0]);
   s.segment([-0.44, 0.9, 0], [-0.68, 1.32, 0], r * 0.7, color, 'tail');
-  return makeAnimal(s, (sc, time, _dt, age) => {
+  return makeAnimal(s, (sc, time, _dt, age, gait) => {
     const body = sc.parts.get('body')!;
     const excited = age < 2.4 ? 1 : 0;
     body.position.y = hop(age, 0.55, 0.55) + hop(age - 0.65, 0.4, 0.5) + Math.abs(Math.sin(time * 2.2)) * 0.015;
@@ -74,7 +76,7 @@ export function createDog(kit: BalloonKit, color: number = PALETTE.red): Animal 
     sc.parts.get('tail')!.rotation.x = Math.sin(time * (excited ? 26 : 9)) * (excited ? 0.55 : 0.3);
     sc.parts.get('head')!.rotation.z = Math.sin(time * 0.9) * 0.08 + excited * Math.sin(age * 12) * 0.12;
     sc.parts.get('head')!.rotation.x = Math.sin(time * 0.7) * 0.1;
-    legs(sc, ['legFL', 'legFR', 'legBL', 'legBR'], time * 6, excited * 0.35);
+    legs(sc, ['legFL', 'legFR', 'legBL', 'legBR'], time * (6 + gait * 9), Math.max(excited * 0.35, gait * 0.75));
     sc.root.scale.y = squash(age);
   });
 }

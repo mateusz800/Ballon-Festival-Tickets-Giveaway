@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AudioEngine } from './Audio';
 import { BalloonKit } from './Balloons';
 import { heightAt } from './Layout';
+import { GlowSource } from './Lights';
 import { Particles } from './Particles';
 import { Body, PhysicsWorld, Rope } from './Physics';
 import { Textures } from './Textures';
@@ -117,6 +118,10 @@ export class BalloonBunch {
     particles.shreds.emit(body.position, 14, [this.colors[index]], 3.5, { size: 0.09, life: 5, flutter: 0.15 });
     audio.pop(body.position, this.size / 0.3);
     return true;
+  }
+
+  public popTouched(object: THREE.Object3D | null, particles: Particles, audio: AudioEngine): boolean {
+    return object ? this.pop(this.indexOf(object), particles, audio) : this.popNext(particles, audio);
   }
 
   public popNext(particles: Particles, audio: AudioEngine): boolean {
@@ -237,6 +242,29 @@ export class FloatingBalloons {
     return true;
   }
 
+  public nearestAhead(camera: THREE.Camera): THREE.Vector3 | null {
+    const index = this.nearestIndexAhead(camera);
+    return index < 0 ? null : this.bodies[index].position;
+  }
+
+  public nearestIndexAhead(camera: THREE.Camera): number {
+    camera.getWorldDirection(tmp);
+    let nearest = -1;
+    let best = Infinity;
+    this.bodies.forEach((body, i) => {
+      if (!this.active[i]) return;
+      const dx = body.position.x - camera.position.x;
+      const dy = body.position.y - camera.position.y;
+      const dz = body.position.z - camera.position.z;
+      const ahead = dx * tmp.x + dy * tmp.y + dz * tmp.z;
+      const distance = Math.hypot(dx, dy, dz);
+      if (ahead < distance * 0.85 || distance < 2.5 || distance >= best) return;
+      best = distance;
+      nearest = i;
+    });
+    return nearest;
+  }
+
   public reset(startActive: boolean): void {
     this.released = false;
     this.bodies.forEach((b, i) => {
@@ -254,7 +282,7 @@ export class FloatingBalloons {
 export class HotAirBalloon {
   public readonly group = new THREE.Group();
   private flame: THREE.Sprite;
-  private light: THREE.PointLight | null;
+  private light: GlowSource | null;
   private burnTimer = Math.random() * 3;
   public burning = 0;
 
@@ -288,7 +316,7 @@ export class HotAirBalloon {
     this.flame.position.y = 1.9;
     this.flame.scale.setScalar(0.1);
     this.group.add(envelope, basket, ropes, this.flame);
-    this.light = withLight ? new THREE.PointLight(0xff9a40, 0, 16, 1.8) : null;
+    this.light = withLight ? new GlowSource(0xff9a40, 0, 16, 1.8) : null;
     if (this.light) {
       this.light.position.y = 2.6;
       this.group.add(this.light);
@@ -314,18 +342,23 @@ export class HotAirBalloon {
   }
 }
 
+const TICKET_DELAY = 0.7;
+const TICKET_STAGGER = 0.35;
+const TICKET_FLIGHT = 1.3;
+
 export class TreasureChest {
   public readonly group = new THREE.Group();
   public readonly lid = new THREE.Group();
-  public readonly ticket: THREE.Mesh;
-  public readonly glow: THREE.PointLight;
+  private readonly tickets: THREE.Mesh[];
+  public readonly glow: GlowSource;
   public readonly hitbox: THREE.Mesh;
   private openAmount = 0;
+  private flight = 0;
   public opening = false;
 
-  constructor(textures: Textures) {
-    const wood = new THREE.MeshStandardMaterial({ map: textures.wood, normalMap: textures.woodNormal, roughness: 0.72, color: 0xb07a4a });
-    const metal = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 1, roughness: 0.32 });
+  constructor(textures: Textures, private readonly ticketPlaces: THREE.Vector3[]) {
+    const wood = new THREE.MeshStandardMaterial({ normalMap: textures.woodNormal, roughness: 0.5, color: 0xffca30 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x141414, metalness: 0.3, roughness: 0.32 });
     const inner = new THREE.MeshStandardMaterial({ color: 0x5a1020, roughness: 0.9 });
     const w = 1.5;
     const h = 0.75;
@@ -362,15 +395,12 @@ export class TreasureChest {
     lock.position.set(0, -0.02, d + 0.01);
     this.lid.add(lock);
     this.group.add(this.lid);
-    this.ticket = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.0, 0.5),
-      new THREE.MeshStandardMaterial({ map: textures.ticket, roughness: 0.35, metalness: 0.25, side: THREE.DoubleSide, emissive: 0xffc860, emissiveIntensity: 0.25, emissiveMap: textures.ticket })
-    );
-    this.ticket.position.set(0, h - 0.1, 0);
-    this.ticket.rotation.x = -Math.PI / 2;
-    this.ticket.visible = false;
-    this.group.add(this.ticket);
-    this.glow = new THREE.PointLight(0xffc46a, 0, 6, 1.5);
+    const ticketGeometry = new THREE.PlaneGeometry(0.82, 0.41);
+    const ticketMaterial = new THREE.MeshStandardMaterial({ map: textures.ticket, roughness: 0.35, metalness: 0.25, side: THREE.DoubleSide, emissive: 0xffc860, emissiveIntensity: 0.25, emissiveMap: textures.ticket });
+    this.tickets = ticketPlaces.map(() => new THREE.Mesh(ticketGeometry, ticketMaterial));
+    this.tickets.forEach((ticket) => (ticket.visible = false));
+    this.group.add(...this.tickets);
+    this.glow = new GlowSource(0xffc46a, 0, 6, 1.5);
     this.glow.position.set(0, h + 0.3, 0.2);
     this.group.add(this.glow);
     this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
@@ -385,20 +415,24 @@ export class TreasureChest {
     const e = 1 - Math.pow(1 - this.openAmount, 3);
     this.lid.rotation.x = -e * 1.9;
     this.glow.intensity = this.opening ? 2 + e * 5 + Math.sin(time * 6) * 0.4 : 0.6 + Math.sin(time * 3) * 0.3;
-    if (this.opening) {
-      this.ticket.visible = true;
-      const rise = Math.min(1, Math.max(0, (this.openAmount - 0.35) / 0.65));
-      const r = 1 - Math.pow(1 - rise, 3);
-      this.ticket.position.set(0, 0.65 + r * 1.35 + Math.sin(time * 2.4) * 0.05 * r, r * 0.35);
-      this.ticket.rotation.set(-Math.PI / 2 + r * (Math.PI / 2 - 0.12), Math.sin(time * 1.2) * 0.2 * r, 0);
-      this.ticket.scale.setScalar(0.7 + r * 0.5);
-    }
+    if (!this.opening) return;
+    this.flight += dt;
+    this.tickets.forEach((ticket, i) => {
+      const progress = Math.min(1, Math.max(0, (this.flight - TICKET_DELAY - i * TICKET_STAGGER) / TICKET_FLIGHT));
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const place = this.ticketPlaces[i];
+      ticket.visible = progress > 0;
+      ticket.position.set(place.x * eased, 0.65 + (place.y - 0.65) * eased + Math.sin(time * 1.7 + i * 2.1) * 0.05 * eased, place.z * eased);
+      ticket.rotation.set((-Math.PI / 2) * (1 - eased), Math.sin(time * 1.2 + i) * 0.18 * eased, 0);
+      ticket.scale.setScalar(0.5 + eased * 0.5);
+    });
   }
 
   public reset(): void {
     this.opening = false;
     this.openAmount = 0;
-    this.ticket.visible = false;
+    this.flight = 0;
+    this.tickets.forEach((ticket) => (ticket.visible = false));
     this.lid.rotation.x = 0;
   }
 }

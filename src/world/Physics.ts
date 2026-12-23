@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, heightAt } from './Layout';
+import { WORLD, groundAt } from './Layout';
 import { noise2 } from './util/math';
 
 export interface SphereCollider {
@@ -46,6 +46,7 @@ const tmpClosest = new THREE.Vector3();
 const tmpDelta = new THREE.Vector3();
 const tmpSeg = new THREE.Vector3();
 const tmpWind = new THREE.Vector3();
+const tmpProbe = new THREE.Vector3();
 
 function cellKey(ix: number, iz: number): number {
   return (ix + 1000) * 4096 + (iz + 1000);
@@ -244,8 +245,7 @@ export class PhysicsWorld {
 
   public solveStatic(body: Body): boolean {
     let hit = false;
-    const ground = heightAt(body.position.x, body.position.z);
-    const floor = body.floats ? Math.max(ground, -100) : ground;
+    const floor = groundAt(body.position.x, body.position.y, body.position.z);
     if (body.position.y - body.radius < floor) {
       body.position.y = floor + body.radius;
       if (body.velocity.y < 0) body.velocity.y *= -body.restitution;
@@ -265,12 +265,27 @@ export class PhysicsWorld {
     return hit;
   }
 
+  public isClear(point: THREE.Vector3, radius: number): boolean {
+    if (point.y < groundAt(point.x, point.y, point.z) + radius) return false;
+    const minX = Math.floor((point.x - radius) / CELL);
+    const maxX = Math.floor((point.x + radius) / CELL);
+    const minZ = Math.floor((point.z - radius) / CELL);
+    const maxZ = Math.floor((point.z + radius) / CELL);
+    for (let ix = minX; ix <= maxX; ix++) {
+      for (let iz = minZ; iz <= maxZ; iz++) {
+        const touching = this.staticGrid.get(cellKey(ix, iz))?.some((collider) => this.pushOut(tmpProbe.copy(point), radius, collider, tmpDelta));
+        if (touching) return false;
+      }
+    }
+    return true;
+  }
+
   public pushPointOut(point: THREE.Vector3, radius: number): void {
     const list = this.staticGrid.get(cellKey(Math.floor(point.x / CELL), Math.floor(point.z / CELL)));
     if (list) {
       for (const collider of list) this.pushOut(point, radius, collider, tmpDelta);
     }
-    const ground = heightAt(point.x, point.z);
+    const ground = groundAt(point.x, point.y, point.z);
     if (point.y < ground + radius) point.y = ground + radius;
   }
 
@@ -361,6 +376,13 @@ export class Rope {
       this.points[i].copy(start);
       this.points[i].y -= i * this.segmentLength;
       this.previous[i].copy(this.points[i]);
+    }
+  }
+
+  public translate(offset: THREE.Vector3): void {
+    for (let i = 0; i < this.points.length; i++) {
+      this.points[i].add(offset);
+      this.previous[i].add(offset);
     }
   }
 

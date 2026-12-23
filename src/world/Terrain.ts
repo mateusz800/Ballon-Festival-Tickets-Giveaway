@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SwayUniforms } from './Balloons';
-import { BIOMES, Biome, WORLD, biomeWeights, heightAt, houseMask, pathMask, pathX, plazaMask } from './Layout';
+import { Biome, BIOMES, WORLD, biomeWeights, heightAt, houseMask, pathMask, pathX, plazaMask } from './Layout';
 import { ChunkedInstances, CullRegistry, InstanceRecord } from './Instancing';
 import { createRandom, noise2 } from './util/math';
 
@@ -16,9 +16,9 @@ interface FloorStyle {
 const FLOOR: Record<Biome, FloorStyle> = {
   jungle: { base: 0x3c9a3c, patch: 0x86c440, path: 0xe2b457, glow: 0 },
   city: { base: 0xb7bac2, patch: 0x8fc46a, path: 0xf3eee4, glow: 0 },
+  coast: { base: 0xefd59a, patch: 0xf9e8bd, path: 0xffffff, glow: 0 },
   ocean: { base: 0x2a8ba8, patch: 0xe7d6a8, path: 0xf1ead8, glow: 0.12 },
-  cosmos: { base: 0x221a4e, patch: 0x3b1f6e, path: 0x63c6ff, glow: 1 },
-  festival: { base: 0xb8325a, patch: 0x6c2a8a, path: 0xf4c84a, glow: 0.18 },
+  festival: { base: 0xffca30, patch: 0xffffff, path: 0xffffff, glow: 0.05 },
 };
 
 const GRASS: Partial<Record<Biome, number[]>> = {
@@ -74,9 +74,9 @@ function createFloorMaterial(uniforms: { uTime: { value: number }; uCaustic: { v
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uCaustic = uniforms.uCaustic;
     shader.uniforms.uCell = { value: 0.44 };
-    shader.uniforms.uRingA = { value: new THREE.Color(0xfff6e6) };
-    shader.uniforms.uRingB = { value: new THREE.Color(0xf4c84a) };
-    shader.uniforms.uRingC = { value: new THREE.Color(0xd8346a) };
+    shader.uniforms.uRingA = { value: new THREE.Color(0xffffff) };
+    shader.uniforms.uRingB = { value: new THREE.Color(0xffca30) };
+    shader.uniforms.uRingC = { value: new THREE.Color(0xe0187c) };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -240,6 +240,7 @@ export class Terrain {
   public readonly wind: WindUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
   private readonly floorUniforms = { uTime: { value: 0 }, uCaustic: { value: 0 } };
   private disposables: Array<{ dispose(): void }> = [];
+  private readonly floorMaterial = this.track(createFloorMaterial(this.floorUniforms));
 
   constructor(
     private readonly quality: 'high' | 'medium' | 'low',
@@ -299,8 +300,7 @@ export class Terrain {
     geo.setAttribute('aPathColor', new THREE.BufferAttribute(pathColors, 3));
     geo.setAttribute('aGlow', new THREE.BufferAttribute(glows, 1));
     geo.computeVertexNormals();
-    const mat = this.track(createFloorMaterial(this.floorUniforms));
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, this.floorMaterial);
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }

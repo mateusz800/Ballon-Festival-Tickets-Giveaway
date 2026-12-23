@@ -1,4 +1,4 @@
-import { fbm2, smoothstep } from './util/math';
+import { fbm2, noise2, smoothstep } from './util/math';
 
 export const WORLD = {
   minX: -140,
@@ -6,11 +6,31 @@ export const WORLD = {
   startZ: 34,
   endZ: -345,
   houseHalf: 4.3,
-  waterLevel: -0.55,
+  waterLevel: -1,
   plazaStartZ: -246,
   plazaHalfWidth: 24,
   chestZ: -292,
 } as const;
+
+export const SEA = {
+  level: WORLD.waterLevel,
+  depth: 28,
+  shoreStart: -132,
+  shoreEnd: -170,
+  riseStart: -232,
+  riseEnd: -246,
+} as const;
+
+export const SPACE = {
+  floor: 220,
+} as const;
+
+export const CLOUD_DECK = { height: 100, halfThickness: 15 } as const;
+
+const ISLAND_COAST_START = 112;
+const ISLAND_COAST_END = 138;
+const ISLAND_COAST_DROP = 34;
+const BOTTOMLESS = -9999;
 
 export function pathX(z: number): number {
   const meander = Math.sin(z * 0.034) * 5.2 + Math.sin(z * 0.012 + 1.3) * 3.4;
@@ -55,28 +75,42 @@ export function heightAt(x: number, z: number): number {
   h = h * (1 - plaza);
   const house = houseMask(x, z);
   h = h * (1 - house);
-  return h;
+  return h - seaDepthAt(z) - smoothstep(ISLAND_COAST_START, ISLAND_COAST_END, Math.abs(x)) * ISLAND_COAST_DROP;
 }
 
-export type Biome = 'jungle' | 'city' | 'ocean' | 'cosmos' | 'festival';
+export function seaDepthAt(z: number): number {
+  return SEA.depth * smoothstep(SEA.shoreStart, SEA.shoreEnd, z) * (1 - smoothstep(SEA.riseStart, SEA.riseEnd, z));
+}
 
-export const BIOMES: Biome[] = ['jungle', 'city', 'ocean', 'cosmos', 'festival'];
+export function groundAt(x: number, y: number, z: number): number {
+  return y < CLOUD_DECK.height ? heightAt(x, z) : BOTTOMLESS;
+}
 
-export const GATES = { city: -64, ocean: -126, cosmos: -188, festival: -244 } as const;
+export type Biome = 'jungle' | 'city' | 'coast' | 'ocean' | 'festival';
+
+export const BIOMES: Biome[] = ['jungle', 'city', 'coast', 'ocean', 'festival'];
+
+export const GATES = { city: -64, coast: -127, ocean: -152, festival: -244 } as const;
 
 export function biomeWeights(z: number): Record<Biome, number> {
-  const jungle = 1 - smoothstep(GATES.city + 2, GATES.city - 2, z);
-  const city = smoothstep(GATES.city + 2, GATES.city - 2, z) * (1 - smoothstep(GATES.ocean + 2, GATES.ocean - 2, z));
-  const ocean = smoothstep(GATES.ocean + 2, GATES.ocean - 2, z) * (1 - smoothstep(GATES.cosmos + 2, GATES.cosmos - 2, z));
-  const cosmos = smoothstep(GATES.cosmos + 2, GATES.cosmos - 2, z) * (1 - smoothstep(GATES.festival + 2, GATES.festival - 2, z));
-  const festival = smoothstep(GATES.festival + 2, GATES.festival - 2, z);
-  return { jungle, city, ocean, cosmos, festival };
+  const past = (gate: number, softness: number) => smoothstep(gate + softness, gate - softness, z);
+  const city = past(GATES.city, 2);
+  const coast = past(GATES.coast, 4);
+  const ocean = past(GATES.ocean, 8);
+  const festival = past(GATES.festival, 2);
+  return {
+    jungle: 1 - city,
+    city: city * (1 - coast),
+    coast: coast * (1 - ocean),
+    ocean: ocean * (1 - festival),
+    festival,
+  };
 }
 
 export function biomeAt(z: number): Biome {
   if (z > GATES.city) return 'jungle';
-  if (z > GATES.ocean) return 'city';
-  if (z > GATES.cosmos) return 'ocean';
-  if (z > GATES.festival) return 'cosmos';
+  if (z > GATES.coast) return 'city';
+  if (z > GATES.ocean) return 'coast';
+  if (z > GATES.festival) return 'ocean';
   return 'festival';
 }

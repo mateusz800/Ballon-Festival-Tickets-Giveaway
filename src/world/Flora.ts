@@ -249,21 +249,6 @@ const anemone: Species = (random) => {
   return { primitives: b.primitives, footprint: 0.8 };
 };
 
-const crystal: Species = (random) => {
-  const b = new PlantBuilder();
-  const tints = [0x8f6bff, 0x5fd4ff, 0xff7ad9, 0xc0f0ff];
-  const shards = 5 + Math.floor(random() * 4);
-  for (let i = 0; i < shards; i++) {
-    const a = random() * Math.PI * 2;
-    const tilt = i === 0 ? 0 : 0.35 + random() * 0.5;
-    const n = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
-    const size = (i === 0 ? 0.42 : 0.24 + random() * 0.14) * (0.9 + random() * 0.4);
-    b.ball(n.clone().multiplyScalar(size * 1.9), size, tints[Math.floor(random() * tints.length)], { finish: 'chrome', stretch: 2.6, normal: n });
-  }
-  b.ball(new THREE.Vector3(0, 0.25, 0), 0.12, 0xffffff, { finish: 'glow' });
-  return { primitives: b.primitives, canopy: { center: new THREE.Vector3(0, 0.8, 0), radius: 0.7 }, footprint: 1.0 };
-};
-
 const glowMushroom: Species = (random) => {
   const b = new PlantBuilder();
   const height = 0.8 + random() * 1.1;
@@ -299,21 +284,21 @@ const POPULATIONS: Population[] = [
   { biome: 'city', species: topiary, count: 60, variants: 6, near: 2.6, far: 28, scale: [0.9, 1.2] },
   { biome: 'city', species: bush([0x2f8a3a, 0x3fa348], true), count: 60, variants: 4, near: 2.3, far: 24, scale: [0.8, 1.1] },
   { biome: 'city', species: boulder([0xb5bac2, 0xd6d9de, 0x9aa0a8], 'pearl'), count: 15, variants: 3, near: 3, far: 30, scale: [0.8, 1.2] },
+  { biome: 'jungle', species: glowMushroom, count: 40, variants: 5, near: 2.2, far: 16, scale: [0.8, 1.6] },
+  { biome: 'coast', species: palm, count: 26, variants: 4, near: 3.2, far: 34, scale: [0.9, 1.3] },
+  { biome: 'coast', species: boulder([0xf1e8d6, 0xe2d4b6, 0xffffff], 'pearl'), count: 16, variants: 3, near: 2.6, far: 26, scale: [0.6, 1.1] },
   { biome: 'ocean', species: coral, count: 110, variants: 8, near: 2.3, far: 28, scale: [0.9, 1.6] },
   { biome: 'ocean', species: kelp, count: 140, variants: 6, near: 2.6, far: 32, scale: [0.9, 1.4] },
   { biome: 'ocean', species: anemone, count: 70, variants: 4, near: 2.2, far: 22, scale: [0.9, 1.4] },
   { biome: 'ocean', species: boulder([0xf1e8d6, 0xe2d4b6, 0xd8c8a8], 'pearl'), count: 35, variants: 4, near: 3, far: 30, scale: [0.8, 1.5] },
-  { biome: 'cosmos', species: crystal, count: 80, variants: 6, near: 2.4, far: 32, scale: [0.9, 1.7] },
-  { biome: 'cosmos', species: glowMushroom, count: 60, variants: 5, near: 2.2, far: 24, scale: [0.8, 1.4] },
-  { biome: 'cosmos', species: boulder([0x2a2550, 0x4a3f7a, 0x1c1a3a], 'chrome'), count: 45, variants: 4, near: 3, far: 32, scale: [0.8, 1.6] },
   { biome: 'festival', species: bush([0xff4f7b, 0xffd23f, 0xffffff], false), count: 24, variants: 3, near: 3, far: 20, scale: [0.8, 1.1] },
 ];
 
 const BIOME_RANGE: Record<Biome, [number, number]> = {
   jungle: [-9, -62],
   city: [-66, -124],
-  ocean: [-128, -186],
-  cosmos: [-190, -242],
+  coast: [-128, -142],
+  ocean: [-176, -233],
   festival: [-246, -330],
 };
 

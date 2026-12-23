@@ -1,14 +1,26 @@
 import * as THREE from 'three';
+import { createBird, createDog, createDuck } from '../Animals';
 import { AutoReact, Chapter, WorldContext, runAutoReacts } from '../Context';
 import { heightAt, pathX } from '../Layout';
+import { GlowSource } from '../Lights';
 import { BalloonMosaic } from '../Mosaic';
 import { buildGate } from './gate';
+import { createCat, createPony } from '../Wildlife';
 import { hitProxy } from './helpers';
 
 const BRICK = [0xa8472f, 0x8f3a26, 0xb85a3c];
 const TIMBER = [0x3a2a20, 0x4a3426];
 const EIFFEL = [0xf2b8c8, 0xe8a0b8, 0xf6d4de, 0xd9c2cf];
 const STONE = [0xe8d8b0, 0xd8c49a, 0xcdb48a, 0xf0e4c4];
+const TENEMENTS: Array<{ z: number; side: number; wall: number[]; trim: number }> = [
+  { z: -71.5, side: 1, wall: [0xe8743b, 0xf08a52], trim: 0xffffff },
+  { z: -75.6, side: 1, wall: [0x4fa3a5, 0x62b8b8], trim: 0xfff1c8 },
+  { z: -79.7, side: 1, wall: [0xf2c14e, 0xf7d277], trim: 0xffffff },
+  { z: -91.5, side: -1, wall: [0xd9577a, 0xe87a97], trim: 0xffffff },
+  { z: -95.6, side: -1, wall: [0x5b7fc7, 0x7a9bdb], trim: 0xfff1c8 },
+  { z: -99.7, side: -1, wall: [0x7fb069, 0x99c585], trim: 0xffffff },
+];
+const CAROUSEL_Z = -124;
 const BIGBEN = [0xd9b36a, 0xc89b4e, 0xe6c88a];
 
 function boxShell(m: BalloonMosaic, center: THREE.Vector3, size: THREE.Vector3, y0: number, r: number, colors: number[], top = false): void {
@@ -36,11 +48,14 @@ export class City extends Chapter {
   private bellTime = 99;
   private car = new THREE.Group();
   private carBounce = 99;
-  private carLights: THREE.PointLight[] = [];
+  private carLights: GlowSource[] = [];
   private ctx!: WorldContext;
+  private readonly carousel = new THREE.Group();
+  private carouselSpeed = 0.6;
+  private ponies: THREE.Object3D[] = [];
 
   constructor() {
-    super('city', -62, -130);
+    super('city', -62, -134);
   }
 
   private finish(m: BalloonMosaic): THREE.Group {
@@ -52,10 +67,10 @@ export class City extends Chapter {
     this.ctx = ctx;
     buildGate(ctx, this.group, -66, {
       title: 'ARCHITEKTURA',
-      pillar: [0xf6d4de, 0xffffff],
-      arch: [0xf2b8c8, 0xffffff, 0x9ad0ff],
-      letters: 0x2a3d66,
-      board: [0xf6f0e6, 0xffffff],
+      pillar: [0xffca30, 0xffffff],
+      arch: [0xffca30, 0xffffff, 0xff7fb5, 0x4fb3e8],
+      letters: 0x141414,
+      board: [0xffffff],
       textHeight: 0.62,
     });
     this.buildCrane();
@@ -64,11 +79,150 @@ export class City extends Chapter {
     this.buildColosseum();
     this.buildCar();
     this.buildLamps();
+    this.buildTenements();
+    this.buildCarousel();
+    this.buildStreetLife();
 
     this.autos = [
       { at: 26.4, done: false, fire: () => this.sparkleEiffel() },
       { at: 28.9, done: false, fire: () => this.ringBell() },
     ];
+  }
+
+  private buildTenements(): void {
+    const ctx = this.ctx;
+    const width = 3.7;
+    TENEMENTS.forEach(({ z, side, wall, trim }, i) => {
+      const height = 5.6 + (i % 3) * 0.8;
+      const front = pathX(z) + side * 6.8;
+      const ground = heightAt(front, z);
+      const depth = side * 2.4;
+      const m = new BalloonMosaic(ctx.kit, 'latex', 50);
+      const facadeStart: THREE.Vector3Tuple = [front, ground, z + (side * -width) / 2];
+      const along = new THREE.Vector3(0, 0, side * width);
+      const isOpening = (u: number, v: number) => {
+        const column = (u * 3) % 1;
+        const row = (v * 3) % 1;
+        return column > 0.28 && column < 0.72 && row > 0.3 && row < 0.8;
+      };
+      m.panel(facadeStart, along, new THREE.Vector3(0, height, 0), 0.19, wall, { scatter: true, skip: isOpening });
+      for (let floor = 0; floor < 3; floor++) {
+        for (let column = 0; column < 3; column++) {
+          m.ball([front + side * 0.08, ground + ((floor + 0.55) / 3) * height, facadeStart[2] + along.z * ((column + 0.5) / 3)], 0.27, 0xffe6a0, { finish: 'glow', stretch: 1.5 });
+        }
+        m.line([front - side * 0.12, ground + ((floor + 1) / 3) * height, z - width / 2], [front - side * 0.12, ground + ((floor + 1) / 3) * height, z + width / 2], 0.13, trim);
+      }
+      const steps = 4;
+      for (let step = 0; step < steps; step++) {
+        const half = (width / 2) * (1 - (step + 1) / (steps + 0.6));
+        const y = ground + height + 0.3 + step * 0.42;
+        m.line([front, y, z - half], [front, y, z + half], 0.21, step % 2 ? [trim] : wall);
+      }
+      m.ball([front, ground + height + 0.45 + steps * 0.42, z], 0.26, 0xf2b230, { finish: 'chrome' });
+      [-1, 1].forEach((end) => m.panel([front, ground, z + (end * width) / 2], new THREE.Vector3(depth, 0, 0), new THREE.Vector3(0, height, 0), 0.24, wall, { scatter: true }));
+      this.group.add(this.finish(m));
+      ctx.placement.reserve(front + depth / 2, z, 2.4);
+      const nearEdge = Math.min(front, front + depth);
+      ctx.physics.addBox(new THREE.Vector3(nearEdge, ground, z - width / 2), new THREE.Vector3(nearEdge + Math.abs(depth), ground + height, z + width / 2));
+    });
+  }
+
+  private buildCarousel(): void {
+    const ctx = this.ctx;
+    const x = pathX(CAROUSEL_Z) - 5.6;
+    const ground = heightAt(x, CAROUSEL_Z);
+    this.carousel.position.set(x, ground, CAROUSEL_Z);
+    this.group.add(this.carousel);
+    const m = new BalloonMosaic(ctx.kit, 'pearl', 50);
+    const radius = 2.7;
+    m.sphere([0, 0.12, 0], radius, 0.26, [0xff8fab, 0xffffff], { squash: [1, 0.08, 1], minY: 0 });
+    m.line([0, 0.2, 0], [0, 4.1, 0], 0.22, [0xffd23f, 0xffffff], { cluster: true });
+    m.surface((u, v, out) => out.set(Math.cos(u * Math.PI * 2) * radius * 1.12 * (1 - v), 3.6 + v * 1.5, Math.sin(u * Math.PI * 2) * radius * 1.12 * (1 - v)), 0.24, (p) => (Math.floor(((Math.atan2(p.z, p.x) + Math.PI) / (Math.PI * 2)) * 12) % 2 ? 0xff4f7b : 0xffffff), { closedU: true });
+    m.ring([0, 3.55, 0], radius * 1.12, new THREE.Vector3(0, 1, 0), 0.17, [0xffd23f, 0xfff1b8], { finish: 'glow' });
+    m.ball([0, 5.3, 0], 0.32, 0xffd23f, { finish: 'chrome' });
+    const coats: Array<[number, number]> = [
+      [0xffffff, 0xff5d8f],
+      [0xbfe3ff, 0x2364aa],
+      [0xffe0a3, 0xe8743b],
+      [0xe3ccff, 0x7b4ea3],
+      [0xcdf5c9, 0x3a9d5d],
+    ];
+    coats.forEach(([coat, mane], i) => {
+      const angle = (i / coats.length) * Math.PI * 2;
+      const px = Math.cos(angle) * radius * 0.78;
+      const pz = Math.sin(angle) * radius * 0.78;
+      m.line([px, 0.3, pz], [px, 3.5, pz], 0.05, 0xffd23f);
+      const pony = createPony(ctx.kit, coat, mane);
+      pony.sculpture.bake();
+      pony.root.position.set(px, 0.4, pz);
+      pony.root.rotation.y = -angle - Math.PI / 2;
+      pony.root.scale.setScalar(0.85);
+      this.carousel.add(pony.root);
+      this.ponies.push(pony.root);
+    });
+    this.carousel.add(this.finish(m));
+    ctx.placement.reserve(x, CAROUSEL_Z, 3.6);
+    ctx.physics.addCapsule(new THREE.Vector3(x, ground, CAROUSEL_Z), new THREE.Vector3(x, ground + 4, CAROUSEL_Z), 3);
+    const hit = hitProxy(this.carousel, new THREE.CylinderGeometry(2.9, 2.9, 5, 10), new THREE.Vector3(0, 2.5, 0));
+    ctx.interactions.add({
+      id: 'carousel',
+      from: 28.5,
+      to: 36,
+      hint: 'Rozkręć karuzelę',
+      friend: true,
+      targets: () => [hit],
+      onTap: () => {
+        this.carouselSpeed = 4;
+        ctx.audio.chime(this.carousel.position, 4);
+        window.setTimeout(() => ctx.audio.chime(this.carousel.position, 9), 220);
+      },
+      isDone: () => false,
+    });
+  }
+
+  private buildStreetLife(): void {
+    const ctx = this.ctx;
+    const chase = (z: number) => [new THREE.Vector3(pathX(z) + 5.4, 0, z - 3.5), new THREE.Vector3(pathX(z) + 1, 0, z), new THREE.Vector3(pathX(z) - 3, 0, z + 0.5), new THREE.Vector3(pathX(z) - 9, 0, z - 3)];
+    this.addCrossing(ctx, { id: 'street-cat', animal: createCat(ctx.kit, 0xf28c28), route: chase(-84.5), at: 24.0, duration: 3.4, gait: 'run', scale: 1.7, hint: 'Dotknij kota', onTap: (p) => ctx.audio.squeak(p, 0.22) });
+    this.addCrossing(ctx, {
+      id: 'street-dog',
+      animal: createDog(ctx.kit, 0x4fb3e8),
+      route: chase(-84.5),
+      at: 24.7,
+      duration: 3.4,
+      gait: 'run',
+      scale: 1.1,
+      hint: 'Dotknij psa',
+      onStart: (p) => ctx.audio.bark(p),
+      onTap: (p) => ctx.audio.bark(p),
+    });
+    for (let i = 0; i < 5; i++) {
+      this.addCrossing(ctx, {
+        id: `duck-${i}`,
+        animal: createDuck(ctx.kit),
+        route: [new THREE.Vector3(pathX(-102) + 5, 0, -103), new THREE.Vector3(pathX(-102), 0, -101.5), new THREE.Vector3(pathX(-102) - 5, 0, -103)],
+        at: 26.8 + i * 0.55,
+        duration: 6,
+        gait: 'waddle',
+        scale: i === 0 ? 1.7 : 1.05,
+        hint: i === 0 ? 'Dotknij kaczki' : undefined,
+        onTap: (p) => ctx.audio.quack(p),
+      });
+    }
+    for (let i = 0; i < 6; i++) {
+      const start = new THREE.Vector3(pathX(-74) + (i - 2.5) * 0.7, 0.4, -74 - (i % 3) * 0.6);
+      this.addCrossing(ctx, {
+        id: `pigeon-${i}`,
+        animal: createBird(ctx.kit, [0xc9ccd3, 0xffffff, 0x9aa7bd][i % 3]),
+        route: [start, start.clone().add(new THREE.Vector3((i - 2.5) * 0.9, 3, -5)), start.clone().add(new THREE.Vector3((i - 2.5) * 3.5, 9, -18))],
+        at: 22.2 + i * 0.08,
+        duration: 3.6,
+        gait: 'fly',
+        scale: 1.3,
+        onStart: i === 0 ? (p) => ctx.audio.whoosh(p, 0.15) : undefined,
+        onTap: (p) => ctx.audio.chirp(p, 0.2),
+      });
+    }
   }
 
   private buildCrane(): void {
@@ -171,6 +325,7 @@ export class City extends Chapter {
       from: 22,
       to: 33,
       hint: 'Dotknij Wieży Eiffla',
+      friend: true,
       targets: () => [eiffelHit],
       onTap: () => this.sparkleEiffel(),
       isDone: () => false,
@@ -253,6 +408,7 @@ export class City extends Chapter {
       from: 24,
       to: 33,
       hint: 'Dotknij Big Bena',
+      friend: true,
       targets: () => [bigBenHit],
       onTap: () => this.ringBell(),
       isDone: () => false,
@@ -324,7 +480,7 @@ export class City extends Chapter {
     this.car.rotation.y = Math.PI / 2 + 0.2;
     this.group.add(this.car);
     [0.5, -0.5].forEach((dz) => {
-      const light = new THREE.PointLight(0xfff0c0, 0, 7, 2);
+      const light = new GlowSource(0xfff0c0, 0, 7, 2);
       light.position.set(2.3, 0.95, dz);
       this.car.add(light);
       this.carLights.push(light);
@@ -341,6 +497,7 @@ export class City extends Chapter {
       from: 21,
       to: 30,
       hint: 'Zatrąb balonowym autem',
+      friend: true,
       targets: () => [carHit],
       onTap: () => {
         if (this.carBounce < 0.7) return;
@@ -387,6 +544,9 @@ export class City extends Chapter {
       this.clockHands.minute.rotation.z = -wallTime * 0.35 + swing;
       this.clockHands.hour.rotation.z = -wallTime * 0.03 - 1.2;
     }
+    this.carouselSpeed = THREE.MathUtils.lerp(this.carouselSpeed, 0.6, Math.min(1, dt * 0.6));
+    this.carousel.rotation.y += this.carouselSpeed * dt;
+    this.ponies.forEach((pony, i) => (pony.position.y = 0.5 + Math.sin(wallTime * 2.4 + i * 1.3) * 0.22));
     this.carBounce += dt;
     const bounce = this.carBounce < 0.9 ? Math.sin(this.carBounce * 18) * 0.05 * (1 - this.carBounce / 0.9) : 0;
     this.car.scale.set(1 - bounce * 0.5, 1 + bounce, 1 - bounce * 0.5);

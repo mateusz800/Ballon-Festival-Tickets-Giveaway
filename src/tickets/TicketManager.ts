@@ -1,5 +1,9 @@
 import { TICKETS_CONFIG } from '../config/ticketsConfig';
-import { ITicketProvider, TicketLookupResult } from '../types/experience';
+import { ITicketProvider, TicketLookupResult, TicketRecord } from '../types/experience';
+import { saveBlob } from '../util/saveBlob';
+import { readStoredList, writeStoredList } from '../util/storage';
+
+const UNLOCKED_TICKETS_KEY = 'balloon-world.unlocked-tickets';
 
 export class LocalConfigTicketProvider implements ITicketProvider {
   async verifyBirthDate(day: number, month: number, year: number): Promise<TicketLookupResult> {
@@ -16,15 +20,20 @@ export class LocalConfigTicketProvider implements ITicketProvider {
 
     return {
       found: true,
-      pdfPath: match.pdfPath,
-      downloadFilename: match.downloadFilename,
+      ticket: match,
     };
+  }
+
+  findByIds(ids: string[]): TicketRecord[] {
+    return TICKETS_CONFIG.filter((ticket) => ids.includes(ticket.id));
+  }
+
+  totalCount(): number {
+    return TICKETS_CONFIG.length;
   }
 }
 
 export class TicketManager {
-  private lastVerified: TicketLookupResult | null = null;
-
   constructor(private readonly provider: ITicketProvider = new LocalConfigTicketProvider()) {}
 
   public async checkBirthDate(
@@ -49,27 +58,29 @@ export class TicketManager {
       };
     }
     const result = await this.provider.verifyBirthDate(day, month, year);
-    this.lastVerified = result.found ? result : null;
+    if (result.ticket) this.rememberUnlocked(result.ticket);
     return result;
   }
 
-  public clearVerified(): void {
-    this.lastVerified = null;
+  public unlockedTickets(): TicketRecord[] {
+    return this.provider.findByIds(readStoredList(UNLOCKED_TICKETS_KEY));
+  }
+
+  public totalCount(): number {
+    return this.provider.totalCount();
+  }
+
+  private rememberUnlocked(ticket: TicketRecord): void {
+    const ids = new Set([...readStoredList(UNLOCKED_TICKETS_KEY), ticket.id]);
+    writeStoredList(UNLOCKED_TICKETS_KEY, [...ids]);
   }
 
   /**
    * Pobiera oryginalny plik PDF z /tickets/ w sposób niezawodny na Android Chrome, iOS i desktopie.
    */
-  public async downloadVerifiedPdf(): Promise<{ ok: boolean; error?: string }> {
-    if (!this.lastVerified?.found || !this.lastVerified.pdfPath) {
-      return { ok: false, error: 'Najpierw zweryfikuj datę urodzenia.' };
-    }
-
-    const url = this.lastVerified.pdfPath;
-    const filename = this.lastVerified.downloadFilename ?? 'World-Balloon-Festival-Bilet.pdf';
-
+  public async downloadPdf(ticket: TicketRecord): Promise<{ ok: boolean; error?: string }> {
     try {
-      const response = await fetch(url);
+      const response = await fetch(ticket.pdfPath);
       const contentType = response.headers.get('content-type') ?? '';
       if (!response.ok || contentType.includes('text/html')) {
         return {
@@ -78,18 +89,7 @@ export class TicketManager {
             'Plik PDF biletu nie został jeszcze umieszczony w folderze /public/tickets/.',
         };
       }
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      saveBlob(await response.blob(), ticket.downloadFilename);
       return { ok: true };
     } catch {
       return {

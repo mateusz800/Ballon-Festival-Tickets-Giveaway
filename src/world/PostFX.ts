@@ -12,9 +12,9 @@ const FinishShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
-    uVignette: { value: 0.32 },
-    uGrain: { value: 0.035 },
-    uAberration: { value: 0.0012 },
+    uVignette: { value: 0.1 },
+    uGrain: { value: 0.01 },
+    uAberration: { value: 0.0004 },
     uLetterbox: { value: 0 },
     uAspect: { value: 1 },
     uWarmth: { value: 0 },
@@ -48,14 +48,14 @@ const FinishShader = {
       color.b = texture2D(tDiffuse, vUv - offset).b;
       color = mix(color, color * vec3(1.04, 1.0, 0.94), uWarmth);
       float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      color = mix(vec3(luma), color, 1.06);
+      color = mix(vec3(luma), color, 1.14);
       color = color * color * (3.0 - 2.0 * color) * 0.18 + color * 0.82;
       float vig = smoothstep(0.95, 0.25, dist);
       color *= mix(1.0 - uVignette, 1.0, vig);
       float grain = (hash(vUv * vec2(1920.0, 1080.0) + fract(uTime * 7.13)) - 0.5) * uGrain;
       color += grain * (1.0 - luma * 0.6);
       float bar = step(vUv.y, uLetterbox) + step(1.0 - uLetterbox, vUv.y);
-      color = mix(color, vec3(0.0), bar);
+      color = mix(color, vec3(1.0), bar);
       gl_FragColor = vec4(color, 1.0);
     }`,
 };

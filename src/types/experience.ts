@@ -1,5 +1,6 @@
 export type { ChapterId as SceneId } from '../world/story';
 import type { ChapterId } from '../world/story';
+import type { InteractionPrompt } from '../world/Interactions';
 
 export type QualityLevel = 'high' | 'medium' | 'low';
 
@@ -13,13 +14,14 @@ export interface TicketRecord {
 
 export interface TicketLookupResult {
   found: boolean;
-  pdfPath?: string;
-  downloadFilename?: string;
+  ticket?: TicketRecord;
   message?: string;
 }
 
 export interface ITicketProvider {
   verifyBirthDate(day: number, month: number, year: number): Promise<TicketLookupResult>;
+  findByIds(ids: string[]): TicketRecord[];
+  totalCount(): number;
 }
 
 export interface ExperienceUIState {
@@ -29,9 +31,10 @@ export interface ExperienceUIState {
   activeScene: ChapterId;
   elapsed: number;
   isMuted: boolean;
-  interactionHint: string | null;
+  prompt: InteractionPrompt | null;
+  isStarted: boolean;
+  friends: number;
   showInvitation: boolean;
-  showInvitationDetails: boolean;
   caption: string | null;
   chapterTitle: string | null;
 }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { BalloonKit, PALETTE } from './Balloons';
+import { Companion } from './Companion';
+import { Formation } from './Formation';
 import { Body, PhysicsWorld, Rope } from './Physics';
 
 const RING = 5;
@@ -8,6 +10,12 @@ const tmpB = new THREE.Vector3();
 const tmpC = new THREE.Vector3();
 const tmpVel = new THREE.Vector3();
 const yAxis = new THREE.Vector3(0, 1, 0);
+
+const FRIEND_CLEARANCE = 0.34;
+const PARTY_SHARPNESS = 4;
+const GATHER_SHARPNESS = 2.4;
+
+const INNER_LIGHT = 0xff9a1f;
 
 export class Hero {
   public readonly group = new THREE.Group();
@@ -23,11 +31,16 @@ export class Hero {
   private tilt = new THREE.Quaternion();
   private knotWorld = new THREE.Vector3();
   private spin = 0;
-  public stuck = false;
+  private party: Companion[] = [];
+  private gathering: THREE.Vector3[] | null = null;
   public lying = 1;
+  private readonly skin: THREE.MeshPhysicalMaterial;
 
-  constructor(kit: BalloonKit, private readonly physics: PhysicsWorld) {
+  constructor(kit: BalloonKit, private readonly physics: PhysicsWorld, private readonly formation: Formation) {
     this.balloon = kit.createBalloon(PALETTE.gold, 1, 'pearl');
+    this.skin = kit.latex(PALETTE.gold, 'pearl');
+    this.skin.emissive.setHex(INNER_LIGHT);
+    this.skin.emissiveIntensity = 0;
     this.balloon.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
@@ -71,11 +84,51 @@ export class Hero {
     this.group.add(this.stringMesh);
   }
 
+  public carryBy(offset: THREE.Vector3): void {
+    if (this.pinned) return;
+    this.body.position.add(offset);
+    this.rope.translate(offset);
+    this.party.forEach((friend) => friend.carryBy(offset));
+  }
+
+  public welcome(friend: Companion): void {
+    if (this.party.includes(friend)) return;
+    this.group.add(friend.group);
+    this.party.push(friend);
+  }
+
+  public get friends(): number {
+    return this.party.length;
+  }
+
+  public farewell(): void {
+    this.party = [];
+    this.gathering = null;
+  }
+
+  public gatherAt(places: THREE.Vector3[] | null): void {
+    this.gathering = places;
+  }
+
+  private partyPlace(index: number, wallTime: number): THREE.Vector3 {
+    const bob = Math.sin(wallTime * 1.7 + index * 2.1) * 0.06;
+    if (this.gathering) return tmpA.copy(this.gathering[index]).setY(this.gathering[index].y + bob);
+    const place = this.formation.friendPlace(index, this.body.position, bob, tmpA);
+    this.physics.pushPointOut(place, FRIEND_CLEARANCE);
+    return place;
+  }
+
+  private updateParty(dt: number, wallTime: number, glowAmount: number): void {
+    const sharpness = this.gathering ? GATHER_SHARPNESS : PARTY_SHARPNESS;
+    this.party.forEach((friend, i) => friend.update(this.partyPlace(i, wallTime), sharpness, dt, glowAmount));
+  }
+
   public placeAt(position: THREE.Vector3): void {
     this.body.position.copy(position);
     this.body.velocity.set(0, 0, 0);
     this.target.copy(position);
     this.rope.teleport(position);
+    this.party.forEach((friend, i) => friend.placeAt(this.partyPlace(i, 0)));
   }
 
   public update(dt: number, wallTime: number, glowAmount: number): void {
@@ -90,7 +143,6 @@ export class Hero {
 
     tmpVel.copy(this.body.velocity);
     const lean = new THREE.Vector3(tmpVel.x * 0.12, 1, tmpVel.z * 0.12).normalize();
-    if (this.stuck) lean.set(Math.sin(wallTime * 9) * 0.12, 1, Math.cos(wallTime * 7) * 0.08).normalize();
     this.tilt.setFromUnitVectors(yAxis, lean);
     this.spin += dt * (0.25 + tmpVel.length() * 0.2);
     const spinQ = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.sin(this.spin) * 0.6);
@@ -106,6 +158,8 @@ export class Hero {
     this.rope.segmentLength = 0.065 * Math.max(0.35, this.size / 0.3);
     this.rope.step(dt, this.knotWorld, null, this.physics, 0.01);
     this.glow.intensity = glowAmount * 0.9;
+    this.skin.emissiveIntensity = this.pinned ? 0 : glowAmount * 0.55;
+    this.updateParty(dt, wallTime, glowAmount);
     this.writeString();
   }
 

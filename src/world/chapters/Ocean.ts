@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { Animal, createJellyfish, createWhale } from '../Animals';
+import { Companion, FRIENDS } from '../Companion';
 import { AutoReact, Chapter, WorldContext, runAutoReacts } from '../Context';
-import { heightAt, pathX } from '../Layout';
+import { SEA, heightAt, pathX } from '../Layout';
 import { BalloonMosaic } from '../Mosaic';
 import { FloatingBalloons } from '../Props';
+import { STORY_TIMES } from '../story';
 import { createRandom } from '../util/math';
+import { createCrab, createDolphin, createSeahorse, createTurtle } from '../Wildlife';
 import { buildGate } from './gate';
-import { animalTap, hitProxy, worldOf } from './helpers';
+import { animalTap, hitProxy, placeAnimal, worldOf } from './helpers';
 
 interface School {
   bodies: THREE.InstancedMesh;
@@ -18,7 +21,26 @@ interface School {
   scatter: number;
 }
 
+const SEABED = SEA.level + 1 - SEA.depth;
+const SUNRAY_LENGTH = 26;
+const CLAM_Z = -226;
+const CLAM_TAPS = 3;
+const CLAM_RIBS = 11;
+const CLAM_RIB_COLORS = [0xfff0e2, 0xffe3d0];
+const CLAM_GROOVE_COLORS = [0xff7fa6, 0xf0689a];
+const CLAM_OPEN_ANGLE = 1.15;
+
 const JELLY_COLORS = [0xff7eb6, 0x8ce1ff, 0xc39bff, 0xffd166, 0x9bf6d8];
+const FISH_CLEARANCE = 4;
+const PARTY_SIGHT_RADIUS = 1.9;
+const PARTY_CENTER_ABOVE_HERO = 0.9;
+const BUBBLE_PATH_GAP = 2.3;
+const BUBBLE_SPREAD = 2.4;
+
+function besidePath(share: number): number {
+  const offset = (share - 0.5) * 2;
+  return Math.sign(offset) * (BUBBLE_PATH_GAP + Math.abs(offset) * BUBBLE_SPREAD);
+}
 const FISH_PALETTES = [
   [0xff7a1a, 0xffffff, 0xff9a3d],
   [0xffd23f, 0x4fc3ff, 0xffe680],
@@ -34,27 +56,34 @@ export class Ocean extends Chapter {
   private schools: School[] = [];
   private bubbles!: FloatingBalloons;
   private rays: THREE.Mesh[] = [];
-  private surface!: THREE.Mesh;
   private autos: AutoReact[] = [];
   private bubbleTimer = 0;
   private bubbleColor = new THREE.Color(0xe8fbff);
   private dummy = new THREE.Object3D();
   private ctx!: WorldContext;
+  private seahorses: Animal[] = [];
+  private readonly clamLid = new THREE.Group();
+  private readonly clam = new THREE.Group();
+  private pearl!: Companion;
+  private readonly pearlHome = new THREE.Vector3();
+  private pearlFree = false;
+  private clamTaps = 0;
+  private clamShake = 99;
 
   constructor() {
-    super('ocean', -122, -196);
+    super('ocean', -174, -252);
   }
 
   public build(ctx: WorldContext): void {
     this.ctx = ctx;
-    buildGate(ctx, this.group, -128, {
+    buildGate(ctx, this.group, -197, {
       title: 'WODNY ŚWIAT',
       pillar: [0x4fc3ff, 0xc9ccd3],
       arch: [0x4fc3ff, 0xffffff, 0x1b998b, 0xc9ccd3],
-      letters: 0xffffff,
-      board: [0x1d5f8a, 0x2364aa],
+      letters: 0x141414,
+      board: [0xffffff],
       finish: 'pearl',
-      textHeight: 0.7,
+      textHeight: 0.62,
     });
     this.buildOctopus();
     this.buildShip();
@@ -63,16 +92,174 @@ export class Ocean extends Chapter {
     this.buildSchools();
     this.buildBubbles();
     this.buildLight();
+    this.buildClam();
+    this.buildSwimmers();
     this.autos = [
-      { at: 37.2, done: false, fire: () => this.exciteOctopus() },
-      { at: 40.6, done: false, fire: () => this.whaleSong() },
-      { at: 42.4, done: false, fire: () => this.jellies.forEach((j) => j.animal.react()) },
+      { at: 73.4, done: false, fire: () => this.exciteOctopus() },
+      { at: 76.4, done: false, fire: () => this.whaleSong() },
+      { at: 78.6, done: false, fire: () => this.jellies.forEach((j) => j.animal.react()) },
     ];
+  }
+
+  public isNear(camera: THREE.Vector3, time: number): boolean {
+    return camera.y < 30 && time > 64 && time < 93;
+  }
+
+  private buildClam(): void {
+    const ctx = this.ctx;
+    const x = pathX(CLAM_Z) + 0.3;
+    const ground = heightAt(x, CLAM_Z);
+    this.clam.position.set(x, ground + 0.25, CLAM_Z);
+    this.group.add(this.clam);
+    const shell = (up: number) => {
+      const mosaic = new BalloonMosaic(ctx.kit, 'pearl', 45);
+      const fan = (u: number, v: number, out: THREE.Vector3) => {
+        const angle = (u - 0.5) * Math.PI * 1.15;
+        const reach = 0.25 + v * 1.75;
+        const ridge = 1 + Math.cos(angle * CLAM_RIBS) * 0.07 * v;
+        const arch = Math.sin(v * Math.PI * 0.86) * (0.72 + Math.cos(angle * CLAM_RIBS) * 0.1);
+        out.set(Math.sin(angle) * reach * ridge, up * arch, Math.cos(angle) * reach * ridge - 0.9);
+      };
+      const isRib = (u: number) => Math.cos((u - 0.5) * Math.PI * 1.15 * CLAM_RIBS) > 0;
+      mosaic.surface(fan, 0.13, CLAM_RIB_COLORS, { skip: (u) => !isRib(u) });
+      mosaic.surface(fan, 0.13, CLAM_GROOVE_COLORS, { skip: isRib });
+      const built = mosaic.build();
+      ctx.culler.add(mosaic);
+      return built;
+    };
+    this.clam.add(shell(-0.5));
+    this.clamLid.position.set(0, 0.12, -0.9);
+    const lid = shell(1);
+    lid.position.z = 0.9;
+    this.clamLid.add(lid);
+    this.clam.add(this.clamLid);
+    this.pearl = new Companion(ctx.kit, FRIENDS.pearl.color);
+    this.pearlHome.set(x, ground + 0.62, CLAM_Z + 0.1);
+    this.placePearl();
+    ctx.placement.reserve(x, CLAM_Z, 2.8);
+    const hit = hitProxy(this.clam, new THREE.SphereGeometry(1.9, 10, 8), new THREE.Vector3(0, 0.6, 0));
+    ctx.interactions.add({
+      id: 'pearl',
+      from: STORY_TIMES.pearlHold - 0.8,
+      to: STORY_TIMES.pearlHold + 1.6,
+      hint: 'Zapukaj w muszlę, aby obudzić Perełkę',
+      progress: () => `${this.clamTaps}/${CLAM_TAPS}`,
+      blockingAt: STORY_TIMES.pearlHold,
+      autoCompleteAfter: 25,
+      targets: () => [hit],
+      onTap: () => this.knockClam(),
+      isDone: () => this.clamTaps >= CLAM_TAPS,
+      autoComplete: () => this.knockClam(),
+    });
+  }
+
+  private placePearl(): void {
+    this.pearlFree = false;
+    this.pearl.placeAt(this.pearlHome);
+    this.group.add(this.pearl.group);
+  }
+
+  private freePearl(): void {
+    this.pearlFree = true;
+    this.ctx.hero.welcome(this.pearl);
+  }
+
+  private knockClam(): void {
+    if (this.clamTaps >= CLAM_TAPS) return;
+    this.clamTaps++;
+    this.clamShake = 0;
+    const p = worldOf(this.clam, [0, 0.6, 0]);
+    this.ctx.audio.bubbles(p, 5);
+    this.ctx.audio.chime(p, this.clamTaps * 3);
+    if (this.clamTaps < CLAM_TAPS) return;
+    this.ctx.audio.chime(p, 14);
+    this.ctx.particles.sparks.burst(p, 90, 4, new THREE.Color(0xffe4fb), 0.24, 1.6, -0.5, 1.4);
+    window.setTimeout(() => {
+      if (this.clamTaps >= CLAM_TAPS) this.freePearl();
+    }, 550);
+  }
+
+  public skipPast(): void {
+    this.clamTaps = CLAM_TAPS;
+    this.freePearl();
+  }
+
+  private updateClam(dt: number, wallTime: number): void {
+    this.clamShake += dt;
+    const open = -CLAM_OPEN_ANGLE * (this.clamTaps / CLAM_TAPS) - 0.08 - Math.sin(wallTime * 1.3) * 0.03;
+    const rattle = this.clamShake < 0.5 ? Math.sin(this.clamShake * 40) * 0.1 * (1 - this.clamShake * 2) : 0;
+    this.clamLid.rotation.x = THREE.MathUtils.lerp(this.clamLid.rotation.x, open, Math.min(1, dt * 5)) + rattle * 0.3;
+    this.clam.rotation.z = rattle;
+  }
+
+  private buildSwimmers(): void {
+    const ctx = this.ctx;
+    const turtleRoutes: Array<[number, number, number, number]> = [
+      [71.4, -207, 1, 4.4],
+      [73.2, -210, 1, 5.6],
+      [77.4, -223, -1, 4.6],
+    ];
+    turtleRoutes.forEach(([at, z, side, height], i) => {
+      const cx = pathX(z);
+      this.addCrossing(ctx, {
+        id: `turtle-${i}`,
+        animal: createTurtle(ctx.kit),
+        route: [new THREE.Vector3(cx - side * 13, SEABED + height + 1.5, z - 2), new THREE.Vector3(cx, SEABED + height - 0.8, z + 2), new THREE.Vector3(cx + side * 13, SEABED + height + 2, z - 1)],
+        at,
+        duration: 7,
+        gait: 'swim',
+        scale: 1.15,
+        hint: i === 0 ? 'Dotknij żółwia' : undefined,
+        onTap: (p) => ctx.audio.bubbles(p, 8),
+      });
+    });
+    [74.6, 75.1, 78.8].forEach((at, i) => {
+      const z = -213 - i * 3.5;
+      const side = i % 2 === 0 ? 1 : -1;
+      this.addCrossing(ctx, {
+        id: `crab-${i}`,
+        animal: createCrab(ctx.kit),
+        route: [new THREE.Vector3(pathX(z) - side * 6, SEABED, z), new THREE.Vector3(pathX(z), SEABED, z + 0.6), new THREE.Vector3(pathX(z) + side * 6, SEABED, z)],
+        at,
+        duration: 5,
+        gait: 'waddle',
+        scale: 1.25,
+        hint: i === 0 ? 'Dotknij kraba' : undefined,
+        onTap: (p) => ctx.audio.squeak(p, 0.2),
+      });
+    });
+    [87.3, 87.9, 88.5].forEach((at, i) => {
+      const z = -241.5 - i * 1.2;
+      const cx = pathX(z);
+      this.addCrossing(ctx, {
+        id: `dolphin-${i}`,
+        animal: createDolphin(ctx.kit),
+        route: [new THREE.Vector3(cx - 8, -4, z), new THREE.Vector3(cx - 4, 0.6, z), new THREE.Vector3(cx, 3.1, z), new THREE.Vector3(cx + 4, 0.6, z), new THREE.Vector3(cx + 8, -4, z)],
+        at,
+        duration: 2.8,
+        gait: 'swim',
+        hint: i === 0 ? 'Dotknij delfina' : undefined,
+        onStart: () => ctx.audio.splash(new THREE.Vector3(cx - 4, SEA.level, z), 0.8),
+        onTap: (p) => ctx.audio.squeak(p, 0.22),
+      });
+    });
+    const spots: Array<[number, number, number]> = [
+      [-203, 2.4, 0xffb347],
+      [-216.5, -2.3, 0xff7eb6],
+      [-222.6, 1.9, 0x9bf6d8],
+    ];
+    spots.forEach(([z, dx, color], i) => {
+      const seahorse = createSeahorse(ctx.kit, color);
+      const x = pathX(z) + dx;
+      placeAnimal(ctx, this.group, seahorse, x, z, 0.8, { y: heightAt(x, z) + 1.5, scale: 1.2, collide: false, face: new THREE.Vector3(pathX(z), 0, z + 5) });
+      this.seahorses.push(seahorse);
+      animalTap(ctx, `seahorse-${i}`, seahorse, 70, 86, 'Dotknij konika morskiego', () => ctx.audio.chime(seahorse.root.position, 9 + i * 2));
+    });
   }
 
   private buildOctopus(): void {
     const ctx = this.ctx;
-    const z = -159;
+    const z = -211;
     const cx = pathX(z) - 9.5;
     const ground = heightAt(cx, z);
     const headY = 5.2;
@@ -121,9 +308,10 @@ export class Ocean extends Chapter {
     const hit = hitProxy(this.octopusRoot, new THREE.SphereGeometry(3.4, 10, 8), new THREE.Vector3(0, headY - 0.8, 0));
     ctx.interactions.add({
       id: 'octopus',
-      from: 34,
-      to: 45,
+      from: 71,
+      to: 80,
       hint: 'Dotknij ośmiornicy',
+      friend: true,
       targets: () => [hit],
       onTap: () => this.exciteOctopus(),
       isDone: () => false,
@@ -140,7 +328,7 @@ export class Ocean extends Chapter {
 
   private buildShip(): void {
     const ctx = this.ctx;
-    const z = -170;
+    const z = -222;
     const cx = pathX(z) + 9.5;
     const ground = heightAt(cx, z);
     const ship = new THREE.Group();
@@ -183,15 +371,15 @@ export class Ocean extends Chapter {
     const ctx = this.ctx;
     const random = createRandom(77);
     for (let i = 0; i < 7; i++) {
-      const z = -136 - i * 4.2;
+      const z = -188 - i * 4.2;
       const side = i % 2 === 0 ? 1 : -1;
-      const home = new THREE.Vector3(pathX(z) + side * (3.2 + random() * 3), 3.4 + random() * 3.2, z);
+      const home = new THREE.Vector3(pathX(z) + side * (3.2 + random() * 3), SEABED + 3.4 + random() * 3.2, z);
       const jelly = createJellyfish(ctx.kit, JELLY_COLORS[i % JELLY_COLORS.length]);
       jelly.root.scale.setScalar(0.9 + random() * 0.6);
       jelly.root.position.copy(home);
       this.group.add(jelly.root);
       this.jellies.push({ animal: jelly, home, phase: random() * 10 });
-      animalTap(ctx, `jelly-${i}`, jelly, 33, 45, i === 0 ? 'Dotknij meduzy' : undefined, () => ctx.audio.chime(jelly.root.position, 5 + (i % 3) * 2), 0.8);
+      animalTap(ctx, `jelly-${i}`, jelly, 69.5, 80, i === 0 ? 'Dotknij meduzy' : undefined, () => ctx.audio.chime(jelly.root.position, 5 + (i % 3) * 2), 0.8);
     }
   }
 
@@ -199,9 +387,9 @@ export class Ocean extends Chapter {
     const ctx = this.ctx;
     this.whale = createWhale(ctx.kit);
     this.whale.root.scale.setScalar(1.5);
-    this.whaleCenter.set(pathX(-176), 10.5, -176);
+    this.whaleCenter.set(pathX(-212), SEABED + 11, -212);
     this.group.add(this.whale.root);
-    animalTap(ctx, 'whale', this.whale, 36, 45, 'Dotknij wieloryba', () => this.whaleSong(), 3);
+    animalTap(ctx, 'whale', this.whale, 73, 86, 'Dotknij wieloryba', () => this.whaleSong(), 3);
   }
 
   private whaleSong(): void {
@@ -213,7 +401,7 @@ export class Ocean extends Chapter {
   private buildSchools(): void {
     const ctx = this.ctx;
     const random = createRandom(9);
-    const centers = [new THREE.Vector3(pathX(-146) + 2, 3.2, -146), new THREE.Vector3(pathX(-180) - 2, 4.0, -180)];
+    const centers = [new THREE.Vector3(pathX(-198) + 2, SEABED + 3.2, -198), new THREE.Vector3(pathX(-218) - 2, SEABED + 7.5, -218)];
     centers.forEach((center, s) => {
       const count = ctx.quality === 'low' ? 14 : 26;
       const palette = FISH_PALETTES[s % FISH_PALETTES.length];
@@ -237,10 +425,12 @@ export class Ocean extends Chapter {
       this.schools.push(school);
       ctx.interactions.add({
         id: `school-${s}`,
-        from: 33,
-        to: 45,
+        from: 69.5,
+        to: 80,
         hint: s === 0 ? 'Spłosz ławicę ryb' : undefined,
+        friend: true,
         targets: () => [bodies],
+        anchor: () => center,
         onTap: (point) => {
           school.scatter = 2.2;
           ctx.audio.bubbles(point ?? center, 10);
@@ -249,6 +439,26 @@ export class Ocean extends Chapter {
       });
     });
     this.updateSchools(0, 0);
+  }
+
+  private keepClearOfViewer(position: THREE.Vector3): void {
+    const viewer = this.ctx.camera.position;
+    const away = position.clone().sub(viewer);
+    const distance = away.length();
+    if (distance >= FISH_CLEARANCE || distance < 0.001) return;
+    position.copy(viewer).addScaledVector(away, (FISH_CLEARANCE * 0.6 + distance * 0.4) / distance);
+  }
+
+  private keepPartyInSight(position: THREE.Vector3): void {
+    const viewer = this.ctx.camera.position;
+    const partyCenter = this.ctx.hero.body.position.clone();
+    partyCenter.y += PARTY_CENTER_ABOVE_HERO;
+    const sightLine = new THREE.Line3(viewer, partyCenter);
+    const nearest = sightLine.closestPointToPoint(position, true, new THREE.Vector3());
+    const away = position.clone().sub(nearest);
+    const distance = away.length();
+    if (distance >= PARTY_SIGHT_RADIUS || distance < 0.001) return;
+    position.copy(nearest).addScaledVector(away, (PARTY_SIGHT_RADIUS * 0.7 + distance * 0.3) / distance);
   }
 
   private updateSchools(wallTime: number, dt: number): void {
@@ -263,6 +473,8 @@ export class Ocean extends Chapter {
           school.center.y + Math.sin(a * 2 + o.phase) * 0.5 + o.lane.y * spread,
           school.center.z + Math.sin(a) * school.radius * 0.7 + o.lane.z * spread
         );
+        this.keepClearOfViewer(p);
+        this.keepPartyInSight(p);
         forward.set(-Math.sin(a), 0, Math.cos(a) * 0.7).normalize();
         const yaw = Math.atan2(-forward.z, forward.x);
         const wiggle = Math.sin(wallTime * 9 + o.phase) * 0.25;
@@ -289,20 +501,21 @@ export class Ocean extends Chapter {
     const random = createRandom(303);
     const homes: THREE.Vector3[] = [];
     for (let i = 0; i < 16; i++) {
-      const z = -138 - random() * 40;
-      homes.push(new THREE.Vector3(pathX(z) + (random() - 0.5) * 7, 1.6 + random() * 2.8, z));
+      const z = -192 - random() * 30;
+      homes.push(new THREE.Vector3(pathX(z) + besidePath(random()), SEABED + 1.6 + random() * 2.8, z));
     }
     this.bubbles = new FloatingBalloons(ctx.kit, ctx.physics, homes, [0xe8fbff, 0xc6f0ff, 0xf4f8ff, 0xd8ccff], 0.3, true);
     this.bubbles.mesh.material = ctx.kit.instanced('pearl');
     this.group.add(this.bubbles.mesh);
     ctx.interactions.add({
       id: 'sea-bubbles',
-      from: 33.5,
-      to: 45,
-      hint: 'Przebij bąbelki-balony!',
+      from: 70,
+      to: 80,
+      hint: 'Przebij bąbelki',
+      anchor: () => this.bubbles.nearestAhead(ctx.camera),
       targets: () => [this.bubbles.mesh],
       onTap: (_p, _o, instanceId) => {
-        if (instanceId !== undefined) this.bubbles.pop(instanceId, ctx.particles, ctx.audio);
+        this.bubbles.pop(instanceId ?? this.bubbles.nearestIndexAhead(ctx.camera), ctx.particles, ctx.audio);
       },
       isDone: () => false,
     });
@@ -330,48 +543,17 @@ export class Ocean extends Chapter {
     });
     const random = createRandom(55);
     for (let i = 0; i < 9; i++) {
-      const z = -136 - i * 6;
-      const geo = new THREE.CylinderGeometry(1.4 + random(), 0.3, 18, 10, 1, true);
-      geo.translate(0, 9, 0);
+      const z = -188 - i * 6;
+      const geo = new THREE.CylinderGeometry(1.4 + random(), 0.3, SUNRAY_LENGTH, 10, 1, true);
+      geo.translate(0, SUNRAY_LENGTH / 2, 0);
       const ray = new THREE.Mesh(geo, rayMat);
-      ray.position.set(pathX(z) + (random() - 0.5) * 18, 0, z);
+      ray.position.set(pathX(z) + (random() - 0.5) * 18, SEABED, z);
       ray.rotation.set(-0.12 + (random() - 0.5) * 0.1, 0, 0.25 + (random() - 0.5) * 0.15);
       ray.userData.phase = random() * 10;
       ray.userData.noCollide = true;
       this.rays.push(ray);
       this.group.add(ray);
     }
-    const surfaceMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 } },
-      vertexShader: `
-        varying vec2 vWorld;
-        void main() {
-          vec4 world = modelMatrix * vec4(position, 1.0);
-          vWorld = world.xz;
-          gl_Position = projectionMatrix * viewMatrix * world;
-        }`,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uOpacity;
-        varying vec2 vWorld;
-        void main() {
-          vec2 p = vWorld * 0.18;
-          float a = sin(p.x * 3.0 + uTime * 0.9 + sin(p.y * 2.0 + uTime * 0.7));
-          float b = sin(p.y * 3.4 - uTime * 0.8 + sin(p.x * 1.6 - uTime * 0.5));
-          float ripple = pow(max(0.0, 1.0 - abs(a + b) * 0.5), 4.0);
-          vec3 color = mix(vec3(0.12, 0.55, 0.7), vec3(0.85, 1.0, 1.0), ripple);
-          gl_FragColor = vec4(color, uOpacity * (0.55 + ripple * 0.45));
-        }`,
-    });
-    this.surface = new THREE.Mesh(new THREE.PlaneGeometry(220, 220, 1, 1), surfaceMat);
-    this.surface.rotation.x = Math.PI / 2;
-    this.surface.position.y = 17;
-    this.surface.frustumCulled = false;
-    this.surface.userData.noCollide = true;
-    this.group.add(this.surface);
   }
 
   public update(time: number, dt: number, wallTime: number, ctx: WorldContext): void {
@@ -402,12 +584,18 @@ export class Ocean extends Chapter {
     });
 
     const wa = wallTime * 0.16;
-    const whalePos = new THREE.Vector3(this.whaleCenter.x + Math.cos(wa) * 16, this.whaleCenter.y + Math.sin(wa * 2) * 1.2, this.whaleCenter.z + Math.sin(wa) * 9);
-    const heading = new THREE.Vector3(-Math.sin(wa) * 16, 0, Math.cos(wa) * 9);
+    const whalePos = new THREE.Vector3(this.whaleCenter.x + Math.cos(wa) * 16, this.whaleCenter.y + Math.sin(wa * 2) * 1.2, this.whaleCenter.z + Math.sin(wa) * 7);
+    const heading = new THREE.Vector3(-Math.sin(wa) * 16, 0, Math.cos(wa) * 7);
     this.whale.root.position.copy(whalePos);
     this.whale.root.rotation.set(0, Math.atan2(-heading.z, heading.x), Math.sin(wa * 2) * 0.08);
     this.whale.update(wallTime, dt);
 
+    this.updateClam(dt, wallTime);
+    if (!this.pearlFree) this.pearl.update(this.pearlHome, 6, dt, 0.8);
+    this.seahorses.forEach((seahorse, i) => {
+      seahorse.root.position.y = seahorse.root.userData.baseY + Math.sin(wallTime * 1.1 + i * 2) * 0.25;
+      seahorse.update(wallTime + i, dt);
+    });
     this.updateSchools(wallTime, dt);
     this.bubbles.sync(wallTime);
 
@@ -423,17 +611,13 @@ export class Ocean extends Chapter {
       (ray.material as THREE.ShaderMaterial).uniforms.uOpacity.value = underwater * 0.12;
       ray.scale.x = 1 + Math.sin(wallTime * 0.5 + ray.userData.phase) * 0.15;
     });
-    const surfaceMat = this.surface.material as THREE.ShaderMaterial;
-    surfaceMat.uniforms.uTime.value = wallTime;
-    surfaceMat.uniforms.uOpacity.value = underwater;
-    this.surface.visible = underwater > 0.02;
-    this.surface.position.x = ctx.camera.position.x;
-    this.surface.position.z = ctx.camera.position.z;
   }
 
   public reset(): void {
     this.autos.forEach((a) => (a.done = false));
     this.octopusExcite = 99;
+    this.clamTaps = 0;
+    this.placePearl();
     this.bubbles.reset(true);
   }
 }

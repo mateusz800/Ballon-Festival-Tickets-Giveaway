@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Textures } from './Textures';
 
 export interface SwayUniforms {
@@ -10,19 +11,19 @@ export type LatexFinish = 'latex' | 'pearl' | 'chrome' | 'glow';
 
 export const PALETTE = {
   red: 0xd7263d,
-  coral: 0xff6f59,
-  orange: 0xf28c28,
-  gold: 0xf2b230,
-  yellow: 0xf7d046,
-  lime: 0x9bc53d,
+  coral: 0xff6262,
+  orange: 0xff7a1f,
+  gold: 0xffbf1f,
+  yellow: 0xffca30,
+  lime: 0x9bd62e,
   green: 0x3a9d5d,
-  teal: 0x1b998b,
+  teal: 0x12b5c4,
   sky: 0x4fb3e8,
   blue: 0x2364aa,
   navy: 0x1d3557,
-  purple: 0x7b4ea3,
-  pink: 0xf28fad,
-  magenta: 0xc2185b,
+  purple: 0x7d3fd1,
+  pink: 0xff7fb5,
+  magenta: 0xe0187c,
   white: 0xf4f1ea,
   silver: 0xc9ccd3,
   brown: 0x7a4a2a,
@@ -38,6 +39,7 @@ export const FESTIVE_COLORS = [
   PALETTE.purple,
   PALETTE.orange,
   PALETTE.teal,
+  PALETTE.magenta,
   PALETTE.white,
 ];
 
@@ -140,6 +142,17 @@ export class BalloonKit {
     let mat = this.instancedMaterials.get(key);
     if (!mat) {
       mat = this.createLatex(0xffffff, finish, sway, true);
+      this.instancedMaterials.set(key, mat);
+    }
+    return mat;
+  }
+
+  public painted(finish: LatexFinish = 'latex'): THREE.MeshPhysicalMaterial {
+    const key = `${finish}-painted`;
+    let mat = this.instancedMaterials.get(key);
+    if (!mat) {
+      mat = this.createLatex(0xffffff, finish, null, true);
+      mat.vertexColors = true;
       this.instancedMaterials.set(key, mat);
     }
     return mat;
@@ -366,6 +379,33 @@ export class Sculpture {
     mesh.castShadow = true;
     (partName ? this.part(partName) : this.root).add(mesh);
     return mesh;
+  }
+
+  public bake(): void {
+    [this.root, ...this.parts.values()].forEach((group) => this.bakeGroup(group));
+  }
+
+  private bakeGroup(group: THREE.Group): void {
+    const meshes = group.children.filter((child): child is THREE.Mesh => (child as THREE.Mesh).isMesh);
+    if (meshes.length === 0) return;
+    const painted = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      const geometry = new THREE.BufferGeometry();
+      ['position', 'normal', 'uv'].forEach((name) => geometry.setAttribute(name, mesh.geometry.attributes[name].clone()));
+      geometry.setIndex(mesh.geometry.index!.clone());
+      geometry.applyMatrix4(mesh.matrix);
+      const tint = (mesh.material as THREE.MeshPhysicalMaterial).color;
+      const colors = new Float32Array(geometry.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) colors.set([tint.r, tint.g, tint.b], i);
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return geometry;
+    });
+    const merged = mergeGeometries(painted);
+    painted.forEach((geometry) => geometry.dispose());
+    const mesh = new THREE.Mesh(merged, this.kit.painted(this.finish));
+    mesh.castShadow = meshes.some((m) => m.castShadow);
+    group.remove(...meshes);
+    group.add(mesh);
   }
 
   private addJoint(p: THREE.Vector3, radius: number, color: number, partName?: string): void {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, heightAt } from './Layout';
+import { WORLD, groundAt } from './Layout';
 import { PhysicsWorld } from './Physics';
 
 interface Debris {
@@ -92,7 +92,8 @@ export class DebrisSystem {
         d.rotation.x += d.spin.x * dt;
         d.rotation.y += d.spin.y * dt;
         d.rotation.z += d.spin.z * dt;
-        const ground = Math.max(heightAt(d.position.x, d.position.z), WORLD.waterLevel) + 0.01;
+        const solid = groundAt(d.position.x, d.position.y, d.position.z);
+        const ground = (d.position.y > WORLD.waterLevel ? Math.max(solid, WORLD.waterLevel) : solid) + 0.01;
         if (d.position.y < ground) {
           d.position.y = ground;
           if (Math.abs(d.velocity.y) < 1.2) {

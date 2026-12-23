@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { CLOUD_DECK, SEA } from './Layout';
 import { createRandom, smoothstep } from './util/math';
 
 interface AtmoKey {
@@ -20,27 +21,44 @@ interface AtmoKey {
   exposure: number;
   night: number;
   envIntensity: number;
-  underwater: number;
 }
 
+interface WaterLook {
+  sun: number;
+  hemiSky: number;
+  hemiGround: number;
+  fog: number;
+  fogDensity: number;
+}
+
+const SHALLOW_WATER: WaterLook = { sun: 0xbff2ff, hemiSky: 0x7fdcff, hemiGround: 0x0a4a5c, fog: 0x1f8fae, fogDensity: 0.02 };
+const DEEP_WATER: WaterLook = { sun: 0x8fdcff, hemiSky: 0x58c4f4, hemiGround: 0x062a38, fog: 0x0b5470, fogDensity: 0.027 };
+const CLOUD_FOG_DENSITY = 0.09;
+const BRIGHTEST_SKY = 3;
+
 const KEYS: AtmoKey[] = [
-  { t: 0, elevation: -9, azimuth: 0.4, rayleigh: 0.6, mie: 0.004, clouds: 0.25, cloudDensity: 0.3, sunColor: 0x9db6ff, sunIntensity: 0.65, hemiSky: 0x2b3d6b, hemiGround: 0x0a0c12, hemiIntensity: 0.5, fogColor: 0x0a1224, fogDensity: 0.012, exposure: 1.05, night: 1, envIntensity: 0.35, underwater: 0 },
-  { t: 8.6, elevation: -6, azimuth: 0.35, rayleigh: 1.2, mie: 0.006, clouds: 0.25, cloudDensity: 0.3, sunColor: 0xb7b0ff, sunIntensity: 0.7, hemiSky: 0x4a4a7a, hemiGround: 0x16121a, hemiIntensity: 0.5, fogColor: 0x2a2540, fogDensity: 0.011, exposure: 1.0, night: 0.75, envIntensity: 0.45, underwater: 0 },
-  { t: 10.6, elevation: 3, azimuth: 0.32, rayleigh: 2.6, mie: 0.011, clouds: 0.3, cloudDensity: 0.35, sunColor: 0xffa66e, sunIntensity: 2.2, hemiSky: 0xffd0b0, hemiGround: 0x2f3a22, hemiIntensity: 0.65, fogColor: 0xe4b394, fogDensity: 0.0075, exposure: 0.95, night: 0, envIntensity: 0.85, underwater: 0 },
-  { t: 17, elevation: 14, azimuth: 0.4, rayleigh: 1.8, mie: 0.007, clouds: 0.28, cloudDensity: 0.32, sunColor: 0xffe0b0, sunIntensity: 3.0, hemiSky: 0xe0f0cc, hemiGround: 0x2c4a22, hemiIntensity: 0.7, fogColor: 0xd2dfbe, fogDensity: 0.0058, exposure: 0.98, night: 0, envIntensity: 1, underwater: 0 },
-  { t: 22.5, elevation: 42, azimuth: 0.6, rayleigh: 1.0, mie: 0.004, clouds: 0.22, cloudDensity: 0.28, sunColor: 0xfff3dc, sunIntensity: 3.4, hemiSky: 0xd2e4ff, hemiGround: 0x6a6458, hemiIntensity: 0.72, fogColor: 0xdbe3ec, fogDensity: 0.0045, exposure: 1.0, night: 0, envIntensity: 1, underwater: 0 },
-  { t: 32.4, elevation: 34, azimuth: -0.3, rayleigh: 1.2, mie: 0.005, clouds: 0.3, cloudDensity: 0.3, sunColor: 0xffecd0, sunIntensity: 3.2, hemiSky: 0xc4dcff, hemiGround: 0x5a5a50, hemiIntensity: 0.7, fogColor: 0xcad8e6, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1, underwater: 0 },
-  { t: 34.2, elevation: 48, azimuth: -0.2, rayleigh: 1.2, mie: 0.005, clouds: 0.3, cloudDensity: 0.3, sunColor: 0x9fe6ff, sunIntensity: 2.4, hemiSky: 0x66d2ff, hemiGround: 0x06303e, hemiIntensity: 1.0, fogColor: 0x0d5d78, fogDensity: 0.026, exposure: 1.08, night: 0, envIntensity: 0.65, underwater: 1 },
-  { t: 43.6, elevation: 48, azimuth: 0.1, rayleigh: 1.2, mie: 0.005, clouds: 0.3, cloudDensity: 0.3, sunColor: 0x8fdcff, sunIntensity: 2.2, hemiSky: 0x58c4f4, hemiGround: 0x062a38, hemiIntensity: 0.95, fogColor: 0x0a4f68, fogDensity: 0.028, exposure: 1.08, night: 0, envIntensity: 0.6, underwater: 1 },
-  { t: 45.6, elevation: -11, azimuth: 0.2, rayleigh: 0.5, mie: 0.003, clouds: 0.0, cloudDensity: 0.1, sunColor: 0xc0b0ff, sunIntensity: 1.0, hemiSky: 0x4a3a9a, hemiGround: 0x0c0a1e, hemiIntensity: 0.6, fogColor: 0x110b2c, fogDensity: 0.0065, exposure: 1.12, night: 1, envIntensity: 0.4, underwater: 0 },
-  { t: 55.4, elevation: -11, azimuth: 0.6, rayleigh: 0.5, mie: 0.003, clouds: 0.0, cloudDensity: 0.1, sunColor: 0xc0b0ff, sunIntensity: 1.0, hemiSky: 0x4a3a9a, hemiGround: 0x0c0a1e, hemiIntensity: 0.6, fogColor: 0x110b2c, fogDensity: 0.0065, exposure: 1.12, night: 1, envIntensity: 0.4, underwater: 0 },
-  { t: 58, elevation: -2.5, azimuth: 0.9, rayleigh: 3.0, mie: 0.012, clouds: 0.3, cloudDensity: 0.35, sunColor: 0xff9a6a, sunIntensity: 0.6, hemiSky: 0x6a5aa8, hemiGround: 0x1a1426, hemiIntensity: 0.5, fogColor: 0x3a2c54, fogDensity: 0.008, exposure: 1.05, night: 0.45, envIntensity: 0.55, underwater: 0 },
-  { t: 63, elevation: -4.5, azimuth: 0.9, rayleigh: 2.2, mie: 0.01, clouds: 0.28, cloudDensity: 0.33, sunColor: 0xffa070, sunIntensity: 0.45, hemiSky: 0x47457e, hemiGround: 0x15121c, hemiIntensity: 0.42, fogColor: 0x2b2442, fogDensity: 0.0085, exposure: 1.06, night: 0.7, envIntensity: 0.45, underwater: 0 },
-  { t: 69, elevation: -6, azimuth: 0.9, rayleigh: 1.4, mie: 0.008, clouds: 0.25, cloudDensity: 0.3, sunColor: 0xa9b8ff, sunIntensity: 0.4, hemiSky: 0x343a6e, hemiGround: 0x101018, hemiIntensity: 0.38, fogColor: 0x1b1a33, fogDensity: 0.009, exposure: 1.08, night: 0.85, envIntensity: 0.4, underwater: 0 },
+  { t: 0, elevation: 26, azimuth: 0.5, rayleigh: 1.1, mie: 0.004, clouds: 0.22, cloudDensity: 0.28, sunColor: 0xfff3dc, sunIntensity: 3.0, hemiSky: 0xffffff, hemiGround: 0xd8d4cc, hemiIntensity: 1.5, fogColor: 0xdcebf4, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 8.6, elevation: 26, azimuth: 0.45, rayleigh: 1.1, mie: 0.004, clouds: 0.24, cloudDensity: 0.3, sunColor: 0xfff3dc, sunIntensity: 3.1, hemiSky: 0xf4faff, hemiGround: 0xb8c0a8, hemiIntensity: 1.2, fogColor: 0xdcebe8, fogDensity: 0.0055, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 10.6, elevation: 28, azimuth: 0.42, rayleigh: 1.1, mie: 0.004, clouds: 0.26, cloudDensity: 0.32, sunColor: 0xfff0d0, sunIntensity: 3.3, hemiSky: 0xeaf6ff, hemiGround: 0x5c7a46, hemiIntensity: 0.9, fogColor: 0xd8ecdc, fogDensity: 0.0055, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 17, elevation: 32, azimuth: 0.45, rayleigh: 1.1, mie: 0.004, clouds: 0.26, cloudDensity: 0.3, sunColor: 0xfff0d4, sunIntensity: 3.4, hemiSky: 0xe6f6ea, hemiGround: 0x4c7038, hemiIntensity: 0.85, fogColor: 0xd8ead6, fogDensity: 0.0052, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 22.5, elevation: 42, azimuth: 0.6, rayleigh: 1.0, mie: 0.004, clouds: 0.22, cloudDensity: 0.28, sunColor: 0xfff3dc, sunIntensity: 3.4, hemiSky: 0xd2e4ff, hemiGround: 0x6a6458, hemiIntensity: 0.72, fogColor: 0xdbe3ec, fogDensity: 0.0045, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 32.4, elevation: 34, azimuth: -0.3, rayleigh: 1.2, mie: 0.005, clouds: 0.3, cloudDensity: 0.3, sunColor: 0xffecd0, sunIntensity: 3.2, hemiSky: 0xc4dcff, hemiGround: 0x5a5a50, hemiIntensity: 0.7, fogColor: 0xcad8e6, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 38, elevation: 28, azimuth: -0.3, rayleigh: 1.2, mie: 0.005, clouds: 0.3, cloudDensity: 0.3, sunColor: 0xffecd0, sunIntensity: 3.2, hemiSky: 0xc4dcff, hemiGround: 0x5a5a50, hemiIntensity: 0.75, fogColor: 0xc3dcf0, fogDensity: 0.0048, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 42.4, elevation: 9, azimuth: -0.1, rayleigh: 1.8, mie: 0.007, clouds: 0.15, cloudDensity: 0.2, sunColor: 0xffc890, sunIntensity: 2.6, hemiSky: 0xc0b8f0, hemiGround: 0x6a5a80, hemiIntensity: 0.75, fogColor: 0xcdbfe6, fogDensity: 0.0042, exposure: 1.0, night: 0.08, envIntensity: 0.9 },
+  { t: 45.4, elevation: -9, azimuth: 0.15, rayleigh: 0.7, mie: 0.003, clouds: 0, cloudDensity: 0.1, sunColor: 0xc0b0ff, sunIntensity: 1.2, hemiSky: 0x5a4aaa, hemiGround: 0x1c1838, hemiIntensity: 0.75, fogColor: 0x1a1240, fogDensity: 0.0045, exposure: 1.12, night: 1, envIntensity: 0.5 },
+  { t: 58.6, elevation: -11, azimuth: 0.4, rayleigh: 0.5, mie: 0.003, clouds: 0, cloudDensity: 0.1, sunColor: 0xc0b0ff, sunIntensity: 1.1, hemiSky: 0x5a4aaa, hemiGround: 0x18142e, hemiIntensity: 0.7, fogColor: 0x140d34, fogDensity: 0.0055, exposure: 1.12, night: 1, envIntensity: 0.45 },
+  { t: 63.6, elevation: 5, azimuth: 0.2, rayleigh: 2.2, mie: 0.009, clouds: 0.15, cloudDensity: 0.2, sunColor: 0xffc090, sunIntensity: 2.4, hemiSky: 0xd0b8e8, hemiGround: 0x7a6a80, hemiIntensity: 0.75, fogColor: 0xe0b8c4, fogDensity: 0.0045, exposure: 1.0, night: 0.1, envIntensity: 0.85 },
+  { t: 67.4, elevation: 34, azimuth: 0.1, rayleigh: 1.2, mie: 0.005, clouds: 0.25, cloudDensity: 0.3, sunColor: 0xfff0d8, sunIntensity: 3.1, hemiSky: 0xc8e2ff, hemiGround: 0x4a6a70, hemiIntensity: 0.75, fogColor: 0xbfe0f0, fogDensity: 0.0046, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 81, elevation: 24, azimuth: 0.4, rayleigh: 1.4, mie: 0.006, clouds: 0.25, cloudDensity: 0.3, sunColor: 0xffe6c0, sunIntensity: 2.8, hemiSky: 0xc8dcf8, hemiGround: 0x4a5a60, hemiIntensity: 0.7, fogColor: 0xc4d8e8, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 86.4, elevation: 12, azimuth: 0.8, rayleigh: 1.6, mie: 0.003, clouds: 0.28, cloudDensity: 0.32, sunColor: 0xffe0a8, sunIntensity: 2.8, hemiSky: 0xffeedd, hemiGround: 0x8a7a68, hemiIntensity: 0.85, fogColor: 0xf0dcc4, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 1 },
+  { t: 90.5, elevation: 9, azimuth: 0.85, rayleigh: 1.8, mie: 0.003, clouds: 0.28, cloudDensity: 0.32, sunColor: 0xffd898, sunIntensity: 2.6, hemiSky: 0xffeadc, hemiGround: 0x9a8468, hemiIntensity: 0.95, fogColor: 0xf0d2b8, fogDensity: 0.005, exposure: 1.0, night: 0, envIntensity: 0.95 },
+  { t: 97, elevation: 5, azimuth: 0.9, rayleigh: 2.2, mie: 0.003, clouds: 0.26, cloudDensity: 0.3, sunColor: 0xffc888, sunIntensity: 2.2, hemiSky: 0xffe2d8, hemiGround: 0x9a8070, hemiIntensity: 1.05, fogColor: 0xe6bcae, fogDensity: 0.0052, exposure: 1.0, night: 0.05, envIntensity: 0.9 },
+  { t: 103, elevation: 2.5, azimuth: 0.9, rayleigh: 2.6, mie: 0.003, clouds: 0.25, cloudDensity: 0.3, sunColor: 0xffb880, sunIntensity: 1.9, hemiSky: 0xffdce0, hemiGround: 0x947c80, hemiIntensity: 1.1, fogColor: 0xd8a8ae, fogDensity: 0.0055, exposure: 1.0, night: 0.12, envIntensity: 0.85 },
 ];
 
 const tmpColorA = new THREE.Color();
 const tmpColorB = new THREE.Color();
+const waterColor = new THREE.Color();
 
 function mixHex(a: number, b: number, t: number, out: THREE.Color): THREE.Color {
   return out.copy(tmpColorA.setHex(a)).lerp(tmpColorB.setHex(b), t);
@@ -58,6 +76,7 @@ export class Atmosphere {
   public cloudCover = 0;
   public stormDarkness = 0;
   public underwater = 0;
+  public cloudVeil = 0;
   private stars: THREE.Points;
   private moon: THREE.Sprite;
   private envSky = new Sky();
@@ -73,7 +92,7 @@ export class Atmosphere {
     [this.sky, this.envSky].forEach((sky) => {
       const mat = sky.material;
       mat.uniforms.skyExposure = { value: 0.3 };
-      mat.fragmentShader = 'uniform float skyExposure;\n' + mat.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * skyExposure, 1.0 );');
+      mat.fragmentShader = 'uniform float skyExposure;\n' + mat.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', `gl_FragColor = vec4( min( texColor * skyExposure, vec3( ${BRIGHTEST_SKY.toFixed(1)} ) ), 1.0 );`);
       mat.needsUpdate = true;
     });
     this.sky.scale.setScalar(900);
@@ -106,12 +125,12 @@ export class Atmosphere {
     scene.add(this.sun, this.sun.target, this.hemi);
 
     const random = createRandom(5);
-    const starCount = 2200;
+    const starCount = 3000;
     const positions = new Float32Array(starCount * 3);
     const sizes = new Float32Array(starCount);
     for (let i = 0; i < starCount; i++) {
       const u = random();
-      const v = random() * 0.92 + 0.08;
+      const v = random() * 1.27 + 0.08;
       const theta = u * Math.PI * 2;
       const phi = Math.acos(1 - v);
       positions[i * 3] = Math.sin(phi) * Math.cos(theta) * 420;
@@ -183,12 +202,14 @@ export class Atmosphere {
       exposure: mixNum(a.exposure, b.exposure),
       night: mixNum(a.night, b.night),
       envIntensity: mixNum(a.envIntensity, b.envIntensity),
-      underwater: mixNum(a.underwater, b.underwater),
     };
   }
 
   public update(time: number, wallTime: number, dt: number, camera: THREE.Camera, focus: THREE.Vector3, renderer: THREE.WebGLRenderer, indoor: number): void {
     const key = this.sample(time);
+    this.underwater = smoothstep(SEA.level + 0.15, SEA.level - 0.35, camera.position.y);
+    const depth = smoothstep(SEA.level, SEA.level - SEA.depth * 0.8, camera.position.y);
+    this.cloudVeil = 1 - smoothstep(0.1, 1, Math.abs(camera.position.y - CLOUD_DECK.height) / CLOUD_DECK.halfThickness);
     const el = THREE.MathUtils.degToRad(key.elevation);
     this.sunDirection.set(Math.sin(key.azimuth) * Math.cos(el), Math.sin(el), -Math.cos(key.azimuth) * Math.cos(el));
     const u = this.sky.material.uniforms;
@@ -206,16 +227,15 @@ export class Atmosphere {
     this.sky.position.copy(camera.position);
     this.stars.position.copy(camera.position);
     const starMat = this.stars.material as THREE.ShaderMaterial;
-    starMat.uniforms.uOpacity.value = key.night * (1 - key.clouds * 0.6) * (1 - key.underwater);
-    this.underwater = key.underwater;
-    const submerged = key.underwater > 0.5;
+    starMat.uniforms.uOpacity.value = key.night * (1 - key.clouds * 0.6) * (1 - this.underwater);
+    const submerged = this.underwater > 0.5;
     this.sky.visible = !submerged;
     this.scene.background = submerged ? this.fogColor : null;
     starMat.uniforms.uTime.value = wallTime;
 
     const moonDir = new THREE.Vector3(-0.35, 0.42, -0.84).normalize();
     this.moon.position.copy(camera.position).addScaledVector(moonDir, 380);
-    (this.moon.material as THREE.SpriteMaterial).opacity = key.night * 0.95 * (1 - key.underwater);
+    (this.moon.material as THREE.SpriteMaterial).opacity = key.night * 0.95 * (1 - this.underwater);
 
     const lightDir = key.elevation > -1 ? this.sunDirection : moonDir;
     this.sun.position.copy(focus).addScaledVector(lightDir, 70);
@@ -228,9 +248,11 @@ export class Atmosphere {
     this.hemi.groundColor.setHex(key.hemiGround);
     this.hemi.intensity = key.hemiIntensity * (1 - indoor * 0.35) + this.flash * 2.5;
     this.fogColor.setHex(key.fogColor);
+    this.fog.density = key.fogDensity * (1 - indoor * 0.8);
+    this.applyWater(depth);
+    this.applyCloudVeil(key.night);
     if (this.flash > 0) this.fogColor.lerp(tmpColorA.setHex(0xd8e2ff), Math.min(1, this.flash * 0.7));
     this.fog.color.copy(this.fogColor);
-    this.fog.density = key.fogDensity * (1 - indoor * 0.8);
     this.exposure = key.exposure;
     this.envIntensity = key.envIntensity * (1 - indoor * 0.5);
     this.scene.environmentIntensity = this.envIntensity;
@@ -243,6 +265,24 @@ export class Atmosphere {
       this.lastEnvKey = envKey;
       this.regenerateEnvironment(renderer);
     }
+  }
+
+  private applyWater(depth: number): void {
+    if (this.underwater <= 0) return;
+    const blend = (current: THREE.Color, shallow: number, deep: number) => current.lerp(mixHex(shallow, deep, depth, waterColor), this.underwater);
+    blend(this.fogColor, SHALLOW_WATER.fog, DEEP_WATER.fog);
+    blend(this.sun.color, SHALLOW_WATER.sun, DEEP_WATER.sun);
+    blend(this.hemi.color, SHALLOW_WATER.hemiSky, DEEP_WATER.hemiSky);
+    blend(this.hemi.groundColor, SHALLOW_WATER.hemiGround, DEEP_WATER.hemiGround);
+    this.sun.intensity = THREE.MathUtils.lerp(this.sun.intensity, 1.5, this.underwater);
+    this.hemi.intensity = THREE.MathUtils.lerp(this.hemi.intensity, 0.85, this.underwater);
+    this.fog.density = THREE.MathUtils.lerp(this.fog.density, THREE.MathUtils.lerp(SHALLOW_WATER.fogDensity, DEEP_WATER.fogDensity, depth), this.underwater);
+  }
+
+  private applyCloudVeil(night: number): void {
+    if (this.cloudVeil <= 0) return;
+    this.fogColor.lerp(mixHex(0xf4f6ff, 0x7a70b0, night, waterColor), this.cloudVeil);
+    this.fog.density = THREE.MathUtils.lerp(this.fog.density, CLOUD_FOG_DENSITY, this.cloudVeil * this.cloudVeil);
   }
 
   private regenerateEnvironment(renderer: THREE.WebGLRenderer): void {

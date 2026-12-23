@@ -23,6 +23,7 @@ export function placeAnimal(
   ctx.placement.reserve(x, z, footprint);
   animal.update(0, 0);
   if (options.collide !== false) ctx.physics.addObjectColliders(animal.root, 0.9);
+  animal.sculpture.bake();
 }
 
 export function animalTap(ctx: WorldContext, id: string, animal: Animal, from: number, to: number, hint: string | undefined, sound: () => void, cooldown = 1.2) {
@@ -32,6 +33,7 @@ export function animalTap(ctx: WorldContext, id: string, animal: Animal, from: n
     from,
     to,
     hint,
+    friend: true,
     targets: () => [animal.root],
     onTap: () => {
       const now = performance.now() / 1000;

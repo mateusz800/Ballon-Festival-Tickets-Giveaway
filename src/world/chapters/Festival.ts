@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { FESTIVE_COLORS, PALETTE, Sculpture, arcBalloonGarland } from '../Balloons';
 import { Chapter, WorldContext } from '../Context';
+import { createFoilFlowers, foilGarland } from '../FoilFlowers';
 import { WORLD, heightAt } from '../Layout';
+import { SpotSource } from '../Lights';
 import { FloatingBalloons, HotAirBalloon, TreasureChest, createStringLights } from '../Props';
 import { STORY_TIMES } from '../story';
 import { createRandom, smoothstep } from '../util/math';
 import { BalloonMosaic } from '../Mosaic';
+import { Animal, createDog, createElephant, createGiraffe, createLion, createRabbit } from '../Animals';
+import { createCat, createCloudSheep, createFlamingo, createZebra } from '../Wildlife';
 import { buildGate } from './gate';
+import { animalTap, placeAnimal } from './helpers';
 
 interface Shell {
   position: THREE.Vector3;
@@ -17,6 +22,14 @@ interface Shell {
 }
 
 const SHELL_COLORS = [0xffd27a, 0xff5d8f, 0x6fd3ff, 0xb98bff, 0x9bf6bb, 0xff8f4a, 0xffffff];
+
+const BALLOON_PLACES = [
+  new THREE.Vector3(1.12, 2.5, 0.7),
+  new THREE.Vector3(-1.12, 2.5, 0.7),
+  new THREE.Vector3(-0.44, 3.5, 0.6),
+  new THREE.Vector3(0.44, 3.5, 0.6),
+];
+const TICKET_BELOW_BALLOON = new THREE.Vector3(0, -0.66, 0.12);
 
 export class Festival extends Chapter {
   private chest!: TreasureChest;
@@ -31,6 +44,7 @@ export class Festival extends Chapter {
   private chestPosition = new THREE.Vector3(0, 0, WORLD.chestZ);
   private hallWindows!: THREE.MeshStandardMaterial;
   private ctx!: WorldContext;
+  private guests: Animal[] = [];
 
   constructor() {
     super('festival', -236, -345);
@@ -102,12 +116,13 @@ export class Festival extends Chapter {
     this.group.add(this.floaters.mesh);
     ctx.interactions.add({
       id: 'festival-floaters',
-      from: 56,
-      to: 80,
-      hint: 'Przebijaj balony — w środku jest konfetti!',
+      from: 90,
+      to: 140,
+      hint: 'Przebij balon z konfetti',
+      anchor: () => this.floaters.nearestAhead(ctx.camera),
       targets: () => [this.floaters.mesh],
       onTap: (_p, _obj, instanceId) => {
-        if (instanceId !== undefined) this.floaters.pop(instanceId, ctx.particles, ctx.audio, true);
+        this.floaters.pop(instanceId ?? this.floaters.nearestIndexAhead(ctx.camera), ctx.particles, ctx.audio, true);
       },
       isDone: () => false,
     });
@@ -117,10 +132,10 @@ export class Festival extends Chapter {
     this.finale = new FloatingBalloons(kit, physics, finaleHomes, FESTIVE_COLORS, 0.3, false);
     this.group.add(this.finale.mesh);
 
-    this.chest = new TreasureChest(textures);
+    this.chest = new TreasureChest(textures, BALLOON_PLACES.map((place) => place.clone().add(TICKET_BELOW_BALLOON)));
     const stage = new THREE.Mesh(
       new THREE.CylinderGeometry(2.0, 2.2, 0.35, 40),
-      new THREE.MeshStandardMaterial({ color: 0x5a1a2a, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
     );
     stage.position.set(0, 0.175, WORLD.chestZ);
     stage.receiveShadow = true;
@@ -139,18 +154,18 @@ export class Festival extends Chapter {
       new THREE.Vector3(2.4, 0.3, WORLD.chestZ - 1.4),
     ]);
     this.group.add(arcBalloonGarland(kit, backArc, [PALETTE.gold, PALETTE.white, PALETTE.red], 0.24, 0.3, low));
-    const spot = new THREE.SpotLight(0xffe2b0, 40, 18, 0.45, 0.6, 1.4);
+    const spot = new SpotSource(0xffe2b0, 40, 18, 0.45, 0.6, 1.4);
     spot.position.set(0, 9, WORLD.chestZ + 5);
     spot.target.position.copy(this.chestPosition);
     this.group.add(spot, spot.target);
 
     ctx.interactions.add({
       id: 'chest',
-      from: 63,
+      from: 98.6,
       to: 999,
       hint: 'Dotknij skrzyni, aby ją otworzyć',
       blockingAt: STORY_TIMES.chestHold,
-      autoCompleteAfter: 30,
+      autoCompleteAfter: 60,
       targets: () => [this.chest.hitbox],
       onTap: () => this.openChest(),
       isDone: () => this.opened,
@@ -180,6 +195,7 @@ export class Festival extends Chapter {
       this.hotAir.push({ balloon, base, rise: delay, drift: random() * 6 });
     });
 
+    this.buildGuests(ctx);
     this.buildHall(ctx);
     this.buildPhotoWall(ctx);
     buildGate(ctx, this.group, -247, {
@@ -195,16 +211,49 @@ export class Festival extends Chapter {
     }
   }
 
+  private buildGuests(ctx: WorldContext): void {
+    const audio = ctx.audio;
+    const guests: Array<{ id: string; animal: Animal; x: number; z: number; scale: number; sound: (p: THREE.Vector3) => void }> = [
+      { id: 'lion', animal: createLion(ctx.kit), x: -5.6, z: -267, scale: 1.1, sound: (p) => audio.roar(p) },
+      { id: 'elephant', animal: createElephant(ctx.kit), x: 7, z: -273, scale: 0.85, sound: (p) => audio.trumpet(p) },
+      { id: 'giraffe', animal: createGiraffe(ctx.kit), x: -6.8, z: -279, scale: 0.9, sound: (p) => audio.squeak(p, 0.2) },
+      { id: 'flamingo', animal: createFlamingo(ctx.kit), x: 3.2, z: -286.5, scale: 1, sound: (p) => audio.quack(p) },
+      { id: 'sheep', animal: createCloudSheep(ctx.kit), x: -3.3, z: -287.5, scale: 0.95, sound: (p) => audio.squeak(p, 0.2) },
+      { id: 'dog', animal: createDog(ctx.kit, PALETTE.sky), x: 2.6, z: -289.3, scale: 0.8, sound: (p) => audio.bark(p) },
+    ];
+    guests.forEach(({ id, animal, x, z, scale, sound }) => {
+      placeAnimal(ctx, this.group, animal, x, z, 1.2, { scale, face: new THREE.Vector3(0, 0, z + 9) });
+      this.guests.push(animal);
+      animalTap(ctx, `guest-${id}`, animal, 91, 140, 'Przywitaj przyjaciela', () => sound(animal.root.position));
+    });
+    const parade = [createRabbit(ctx.kit), createRabbit(ctx.kit), createCat(ctx.kit, PALETTE.orange), createZebra(ctx.kit), createZebra(ctx.kit)];
+    parade.forEach((animal, i) => {
+      const z = -259 - (i > 2 ? 6 : 0) - i * 0.4;
+      const side = i > 2 ? -1 : 1;
+      this.addCrossing(ctx, {
+        id: `parade-${i}`,
+        animal,
+        route: [new THREE.Vector3(-side * 9, 0, z), new THREE.Vector3(0, 0, z + 1), new THREE.Vector3(side * 9, 0, z)],
+        at: 91.6 + i * 0.7,
+        duration: 3.8,
+        gait: i < 3 ? 'hop' : 'run',
+        scale: 1.2,
+        hint: i === 0 ? 'Dotknij gości festiwalu' : undefined,
+        onTap: (p) => audio.squeak(p, 0.2),
+      });
+    });
+  }
+
   private buildPhotoWall(ctx: WorldContext): void {
     const z = WORLD.chestZ - 5.2;
     const width = 12.5;
     const height = 6.6;
     const m = new BalloonMosaic(ctx.kit, 'latex', 60);
-    m.panel([-width / 2, 0.1, z], new THREE.Vector3(width, 0, 0), new THREE.Vector3(0, height, 0), 0.13, [0x141414, 0x1c1c1c, 0x0e0e0e], { scatter: true });
+    m.panel([-width / 2, 0.1, z], new THREE.Vector3(width, 0, 0), new THREE.Vector3(0, height, 0), 0.13, [0xffffff], { scatter: true });
     const right = new THREE.Vector3(1, 0, 0);
-    m.text('WORLD BALLOON', [0, 4.9, z + 0.17], 1.15, right, 0.055, 0xffc72c, { finish: 'pearl' });
-    m.text('FESTIVAL', [0, 3.35, z + 0.17], 1.15, right, 0.055, 0xffc72c, { finish: 'pearl' });
-    m.text('GDAŃSK', [0, 2.05, z + 0.17], 0.55, right, 0.05, 0xffffff, { finish: 'pearl' });
+    m.text('WORLD BALLOON', [0, 5.1, z + 0.17], 1.15, right, 0.042, 0x141414, { finish: 'pearl' });
+    m.text('FESTIVAL', [0, 4.05, z + 0.17], 1.15, right, 0.042, 0x141414, { finish: 'pearl' });
+    m.text('GDAŃSK', [0, 2.05, z + 0.17], 0.55, right, 0.026, 0x141414, { finish: 'pearl' });
     const frame = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-width / 2 - 0.2, 0.1, z + 0.25),
       new THREE.Vector3(-width / 2 - 0.2, height + 0.2, z + 0.25),
@@ -216,6 +265,8 @@ export class Festival extends Chapter {
       m.sphere([side * (width / 2 + 0.6), height + 0.6, z + 0.3], 0.9, 0.22, [0xffc72c, 0xffd23f, 0xffffff], { finish: 'chrome' });
     });
     this.group.add(m.build());
+    const garlandY = height + 0.35;
+    this.group.add(createFoilFlowers(ctx.kit, foilGarland(new THREE.Vector3(-width / 2, garlandY, z + 0.7), new THREE.Vector3(width / 2, garlandY, z + 0.7), 13, 0.75, 0.35)));
     ctx.culler.add(m);
     ctx.physics.addBox(new THREE.Vector3(-width / 2 - 0.6, 0, z - 0.4), new THREE.Vector3(width / 2 + 0.6, height + 0.6, z + 0.5));
     ctx.placement.reserve(0, z, 7);
@@ -257,7 +308,7 @@ export class Festival extends Chapter {
     const windows = new THREE.CanvasTexture(canvas);
     windows.colorSpace = THREE.SRGBColorSpace;
     this.hallWindows = new THREE.MeshStandardMaterial({ color: 0x1d2633, roughness: 0.2, metalness: 0.6, emissive: 0xffffff, emissiveMap: windows, emissiveIntensity: 0 });
-    const shell = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.55, metalness: 0.4 });
+    const shell = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0 });
     const facade = new THREE.Mesh(new THREE.BoxGeometry(60, 13, 1), [shell, shell, shell, shell, this.hallWindows, shell]);
     facade.position.set(0, 6.5, z);
     const body = new THREE.Mesh(new THREE.BoxGeometry(62, 14, 26), shell);
@@ -307,14 +358,15 @@ export class Festival extends Chapter {
   }
 
   public update(time: number, dt: number, wallTime: number, ctx: WorldContext): void {
-    const night = smoothstep(58, 64, time);
+    const night = smoothstep(90, 97, time);
     this.hallWindows.emissiveIntensity = 0.4 + night * 1.6;
     this.hotAir.forEach((h, i) => {
-      const rise = smoothstep(56 + h.rise * 4, 70 + h.rise * 4, time);
+      const rise = smoothstep(88 + h.rise * 4, 104 + h.rise * 4, time);
       h.balloon.group.position.set(h.base.x + Math.sin(wallTime * 0.1 + h.drift) * 2, h.base.y + 2 + rise * (14 + i * 3), h.base.z);
       h.balloon.update(dt, wallTime, i < 3 ? ctx.audio : null);
     });
 
+    this.guests.forEach((guest, i) => guest.update(wallTime + i, dt));
     this.floaters.sync(wallTime);
     this.finale.sync(wallTime);
     this.chest.update(dt, wallTime);
@@ -326,7 +378,7 @@ export class Festival extends Chapter {
       if (this.openedAt < 0) this.openedAt = time;
     }
 
-    if (time > 59) {
+    if (time > 87.5) {
       this.nextShell -= dt;
       if (this.nextShell <= 0) {
         this.nextShell = this.opened ? 0.45 + Math.random() * 0.5 : 1.1 + Math.random() * 1.2;
@@ -349,10 +401,13 @@ export class Festival extends Chapter {
       }
     });
 
-    if (time > 62.5) {
-      this.heroTarget.set(0.9, 2.35 + Math.sin(wallTime * 1.4) * 0.12, WORLD.chestZ + 1.6);
-      if (this.opened) this.heroTarget.set(Math.sin(wallTime * 0.6) * 0.6, 3.2 + Math.sin(wallTime * 1.2) * 0.15, WORLD.chestZ + 0.6);
-      if (time > 64.4) ctx.heroOverride = this.heroTarget;
+    if (time > 96.5) {
+      const [heroPlace, ...friendPlaces] = BALLOON_PLACES.map((place) => place.clone().add(this.chestPosition));
+      this.heroTarget.copy(heroPlace).setY(heroPlace.y + Math.sin(wallTime * 1.4) * 0.08);
+      if (time > 98.4) {
+        ctx.heroOverride = this.heroTarget;
+        ctx.hero.gatherAt(friendPlaces);
+      }
     }
   }
 

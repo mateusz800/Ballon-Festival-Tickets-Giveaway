@@ -24,6 +24,8 @@ const MUSIC: Record<ChapterId, MusicCue> = {
   prologue: { bpm: 66, chords: [[-21, -14, -9, -5], [-24, -17, -12, -8], [-19, -12, -7, -3], [-22, -15, -10, -7]], melody: [3, 0, 7, 0, 10, 0, 7, 5], pad: 0.12, pluck: 0.1, bass: 0.05, pulse: 0 },
   jungle: { bpm: 84, chords: [[-21, -14, -9, -5], [-16, -9, -4, 0], [-19, -12, -7, -3], [-14, -7, -2, 2]], melody: [3, 7, 10, 12, 10, 7, 5, 7], pad: 0.11, pluck: 0.13, bass: 0.08, pulse: 0.03 },
   city: { bpm: 92, chords: [[-16, -9, -4, 0], [-14, -7, -2, 2], [-21, -14, -9, -5], [-19, -12, -7, -3]], melody: [7, 10, 12, 10, 14, 12, 10, 7], pad: 0.1, pluck: 0.13, bass: 0.1, pulse: 0.06 },
+  sky: { bpm: 96, chords: [[-16, -9, -4, 0], [-11, -4, 1, 5], [-14, -7, -2, 2], [-9, -2, 3, 7]], melody: [7, 12, 14, 16, 14, 12, 16, 19], pad: 0.13, pluck: 0.13, bass: 0.09, pulse: 0.05 },
+  dive: { bpm: 100, chords: [[-9, -2, 3, 7], [-14, -7, -2, 2], [-16, -9, -4, 0], [-21, -14, -9, -5]], melody: [19, 16, 14, 12, 14, 12, 9, 7], pad: 0.12, pluck: 0.13, bass: 0.1, pulse: 0.07 },
   ocean: { bpm: 76, chords: [[-21, -14, -9, -4], [-17, -10, -5, -1], [-19, -12, -7, -2], [-14, -7, -3, 2]], melody: [12, 0, 10, 7, 0, 5, 7, 0], pad: 0.13, pluck: 0.11, bass: 0.07, pulse: 0.02 },
   cosmos: { bpm: 70, chords: [[-24, -17, -12, -9], [-25, -18, -13, -9], [-22, -15, -10, -6], [-26, -19, -14, -10]], melody: [0, 0, -2, 0, 3, 0, 1, 0], pad: 0.15, pluck: 0.03, bass: 0.13, pulse: 0.1 },
   festival: { bpm: 104, chords: [[-16, -9, -4, 0], [-11, -4, 1, 5], [-21, -14, -9, -5], [-14, -7, -2, 3]], melody: [12, 14, 15, 19, 17, 15, 14, 12], pad: 0.12, pluck: 0.15, bass: 0.12, pulse: 0.09 },
@@ -478,10 +480,10 @@ export class AudioEngine {
         this.owl(new THREE.Vector3(-14, 6, -22), this.indoor > 0.5 ? 0.1 : 0.2);
       }
     }
-    if (this.chapter === 'jungle' || this.chapter === 'city') {
+    if (this.chapter === 'jungle' || this.chapter === 'city' || this.chapter === 'sky') {
       this.chirpTimer -= dt;
       if (this.chirpTimer <= 0) {
-        this.chirpTimer = this.chapter === 'city' ? 2 + Math.random() * 3 : 0.5 + Math.random() * 1.4;
+        this.chirpTimer = this.chapter !== 'jungle' ? 2 + Math.random() * 3 : 0.5 + Math.random() * 1.4;
         this.birdSong(around(10 + Math.random() * 18, 6), 0.05 + Math.random() * 0.05);
       }
     }

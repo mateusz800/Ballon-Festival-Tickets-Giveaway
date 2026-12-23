@@ -290,10 +290,12 @@ export class BalloonMosaic implements Cullable {
     const ctx = canvas.getContext('2d')!;
     const font = `${options.weight ?? 900} ${fontPx}px "Poppins", "Arial Black", "Segoe UI", sans-serif`;
     ctx.font = font;
+    ctx.letterSpacing = `${cellPx}px`;
     const width = Math.ceil(ctx.measureText(content).width + cellPx * 2);
     canvas.width = width;
     canvas.height = Math.ceil(fontPx * 1.3);
     ctx.font = font;
+    ctx.letterSpacing = `${cellPx}px`;
     ctx.fillStyle = '#fff';
     ctx.textBaseline = 'middle';
     ctx.fillText(content, cellPx, canvas.height / 2);

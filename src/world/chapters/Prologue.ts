@@ -1,19 +1,23 @@
 import * as THREE from 'three';
 import { FESTIVE_COLORS, PALETTE } from '../Balloons';
 import { Chapter, WorldContext } from '../Context';
+import { createFoilFlowers, foilGarland } from '../FoilFlowers';
+import { GlowSource, SpotSource } from '../Lights';
+import { BalloonMosaic } from '../Mosaic';
 import { BalloonBunch } from '../Props';
 import { STORY_TIMES } from '../story';
 import { clamp01, easeInOutCubic, smoothstep } from '../util/math';
 
-const ROOM = { half: 4, height: 3.2, wall: 0.25 };
+const ROOM = { half: 4, height: 4, wall: 0.25 };
 const WINDOW = { x0: -1.0, x1: 1.0, y0: 1.0, y1: 2.7 };
+const STUDIO = { white: 0xffffff, floor: 0xf1f1f1, yellow: 0xffca30, black: 0x141414 };
 const TABLE_TOP = 0.82;
 const HERO_REST = new THREE.Vector3(0.28, TABLE_TOP, -1.5);
 
 export class Prologue extends Chapter {
   private inflate = 0;
   private inflatedAt = -1;
-  private lampLight!: THREE.SpotLight;
+  private lampLight!: SpotSource;
   private bunch!: BalloonBunch;
   private shutterL = new THREE.Group();
   private shutterR = new THREE.Group();
@@ -25,15 +29,13 @@ export class Prologue extends Chapter {
   }
 
   public build(ctx: WorldContext): void {
-    const { textures, physics, placement } = ctx;
+    const { physics, placement } = ctx;
     placement.reserve(0, 0, ROOM.half + 1.5);
-    const plaster = new THREE.MeshStandardMaterial({ map: textures.plaster, color: 0xe9dcc6, roughness: 0.95 });
-    const outer = new THREE.MeshStandardMaterial({ map: textures.plaster, color: 0xcbbfae, roughness: 0.95 });
-    const floorWood = textures.wood.clone();
-    floorWood.repeat.set(2, 2);
-    floorWood.needsUpdate = true;
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorWood, normalMap: textures.woodNormal, roughness: 0.62, color: 0xc59a72 });
-    const darkWood = new THREE.MeshStandardMaterial({ map: textures.wood, color: 0x7a5236, roughness: 0.7 });
+    const plaster = new THREE.MeshStandardMaterial({ color: STUDIO.white, roughness: 0.9 });
+    const outer = new THREE.MeshStandardMaterial({ color: STUDIO.white, roughness: 0.9 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: STUDIO.floor, roughness: 0.35 });
+    const blackLacquer = new THREE.MeshStandardMaterial({ color: STUDIO.black, roughness: 0.35 });
+    const yellowLacquer = new THREE.MeshStandardMaterial({ color: STUDIO.yellow, roughness: 0.4 });
 
     const floor = new THREE.Mesh(new THREE.BoxGeometry(ROOM.half * 2, 0.1, ROOM.half * 2), floorMat);
     floor.position.y = -0.03;
@@ -75,20 +77,19 @@ export class Prologue extends Chapter {
     ceiling.castShadow = true;
     this.group.add(ceiling);
     physics.addBox(new THREE.Vector3(-S, H, -S), new THREE.Vector3(S, H + 0.2, S));
-    for (let i = -3; i <= 3; i += 1.5) addBox(0.18, 0.22, S * 2, i, H - 0.11, 0, darkWood, false);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(S * 1.65, 2.4, 4, 1), new THREE.MeshStandardMaterial({ color: 0x7c3b2a, roughness: 0.85 }));
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(S * 1.65, 2.4, 4, 1), new THREE.MeshStandardMaterial({ color: STUDIO.yellow, roughness: 0.6 }));
     roof.rotation.y = Math.PI / 4;
     roof.position.y = H + 1.35;
     roof.castShadow = true;
     this.group.add(roof);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xefe8dc, roughness: 0.6 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: STUDIO.black, roughness: 0.4 });
     const fw = 0.08;
     addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y0 - fw / 2, fz, frameMat, false);
     addBox(WINDOW.x1 - WINDOW.x0 + fw * 2, fw, T + 0.06, 0, WINDOW.y1 + fw / 2, fz, frameMat, false);
-    addBox(fw, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x0 - fw / 2, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
-    addBox(fw, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x1 + fw / 2, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
-    const sill = addBox(WINDOW.x1 - WINDOW.x0 + 0.4, 0.06, 0.5, 0, WINDOW.y0 - 0.03, fz + 0.05, darkWood, false);
+    addBox(fw * 2, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x0, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
+    addBox(fw * 2, WINDOW.y1 - WINDOW.y0, T + 0.06, WINDOW.x1, (WINDOW.y0 + WINDOW.y1) / 2, fz, frameMat, false);
+    const sill = addBox(WINDOW.x1 - WINDOW.x0 + 0.4, 0.06, 0.5, 0, WINDOW.y0 - 0.03, fz + 0.05, blackLacquer, false);
     sill.receiveShadow = true;
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.18, metalness: 0, clearcoat: 1 });
     const casement = (group: THREE.Group, side: number) => {
@@ -118,12 +119,12 @@ export class Prologue extends Chapter {
     casement(this.shutterL, 1);
     casement(this.shutterR, -1);
 
-    addBox(1.8, 0.06, 1.0, HERO_REST.x, TABLE_TOP - 0.03, HERO_REST.z, darkWood);
+    addBox(1.8, 0.06, 1.0, HERO_REST.x, TABLE_TOP - 0.03, HERO_REST.z, new THREE.MeshStandardMaterial({ color: STUDIO.black, roughness: 1, envMapIntensity: 0.4 }));
     [[-0.82, -0.42], [0.82, -0.42], [-0.82, 0.42], [0.82, 0.42]].forEach(([dx, dz]) => {
-      addBox(0.06, TABLE_TOP - 0.06, 0.06, HERO_REST.x + dx, (TABLE_TOP - 0.06) / 2, HERO_REST.z + dz, darkWood, false);
+      addBox(0.06, TABLE_TOP - 0.06, 0.06, HERO_REST.x + dx, (TABLE_TOP - 0.06) / 2, HERO_REST.z + dz, yellowLacquer, false);
     });
 
-    const lampMetal = new THREE.MeshStandardMaterial({ color: 0x2f3a33, metalness: 0.7, roughness: 0.35 });
+    const lampMetal = new THREE.MeshStandardMaterial({ color: STUDIO.black, metalness: 0.2, roughness: 0.35 });
     const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.03, 20), lampMetal);
     lampBase.position.set(HERO_REST.x - 0.62, TABLE_TOP + 0.015, HERO_REST.z - 0.25);
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 8), lampMetal);
@@ -141,19 +142,13 @@ export class Prologue extends Chapter {
       this.group.add(m);
     });
     this.group.add(bulb);
-    this.lampLight = new THREE.SpotLight(0xffc98a, 9, 9, 0.9, 0.55, 1.6);
+    this.lampLight = new SpotSource(0xffc98a, 9, 9, 0.9, 0.55, 1.6);
     this.lampLight.position.copy(bulb.position);
     this.lampLight.target.position.set(HERO_REST.x + 0.1, TABLE_TOP, HERO_REST.z + 0.1);
-    if (ctx.quality !== 'low') {
-      this.lampLight.castShadow = true;
-      this.lampLight.shadow.mapSize.set(1024, 1024);
-      this.lampLight.shadow.bias = -0.0004;
-      this.lampLight.shadow.radius = 4;
-    }
     this.group.add(this.lampLight, this.lampLight.target);
-    const fill = new THREE.PointLight(0xffb070, 5, 10, 1.6);
+    const fill = new GlowSource(0xfff4e0, 9, 14, 1.4);
     fill.position.set(1.8, 2.5, 1.4);
-    const bounce = new THREE.PointLight(0x8fa6ff, 2.2, 9, 1.6);
+    const bounce = new GlowSource(0xffffff, 5, 12, 1.4);
     bounce.position.set(-0.5, 1.6, -3.3);
     this.group.add(fill, bounce);
 
@@ -167,7 +162,7 @@ export class Prologue extends Chapter {
       this.group.add(flat);
     });
     const pump = new THREE.Group();
-    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.32, 14), new THREE.MeshStandardMaterial({ color: 0x2364aa, roughness: 0.4 }));
+    const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.32, 14), yellowLacquer);
     pumpBody.position.y = 0.16;
     const pumpHandle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.03), new THREE.MeshStandardMaterial({ color: 0x222222 }));
     pumpHandle.position.y = 0.33;
@@ -177,9 +172,9 @@ export class Prologue extends Chapter {
     pump.traverse((o) => (o.castShadow = true));
     this.group.add(pump);
 
-    addBox(0.35, 0.03, 2.6, -S + 0.18, 1.5, -0.4, darkWood, false);
-    addBox(0.35, 0.03, 2.6, -S + 0.18, 2.1, -0.4, darkWood, false);
-    const boxColors = [0xd7263d, 0x4fb3e8, 0xf2b230, 0x9bc53d, 0xf28fad, 0x7b4ea3];
+    addBox(0.35, 0.03, 2.6, -S + 0.18, 1.5, -0.4, blackLacquer, false);
+    addBox(0.35, 0.03, 2.6, -S + 0.18, 2.1, -0.4, blackLacquer, false);
+    const boxColors = [PALETTE.magenta, PALETTE.teal, PALETTE.yellow, PALETTE.lime, PALETTE.orange, PALETTE.purple];
     boxColors.forEach((c, i) => {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2 + (i % 3) * 0.04, 0.3), new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }));
       box.position.set(-S + 0.2, (i < 3 ? 1.515 : 2.115) + box.geometry.parameters.height / 2, -1.4 + (i % 3) * 0.75);
@@ -188,10 +183,10 @@ export class Prologue extends Chapter {
       this.group.add(box);
     });
 
-    const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 32), new THREE.MeshStandardMaterial({ color: 0xf3ead6, roughness: 0.5 }));
+    const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 32), new THREE.MeshStandardMaterial({ color: STUDIO.white, roughness: 0.5 }));
     clockFace.rotation.z = Math.PI / 2;
     clockFace.position.set(-S + 0.03, 2.35, -2.5);
-    const clockCase = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 0.5), darkWood);
+    const clockCase = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 0.5), yellowLacquer);
     clockCase.position.set(-S + 0.05, 1.75, -2.5);
     const handMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
     const hand1 = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.16, 0.015), handMat);
@@ -200,7 +195,7 @@ export class Prologue extends Chapter {
     hand2.position.set(-S + 0.06, 2.35, -2.46);
     hand2.rotation.x = 1.2;
     this.pendulum.position.set(-S + 0.1, 1.95, -2.5);
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.6, 0.015), new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 1, roughness: 0.3 }));
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.6, 0.015), blackLacquer);
     rod.position.y = -0.3;
     const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.015, 18), rod.material);
     bob.rotation.z = Math.PI / 2;
@@ -212,19 +207,19 @@ export class Prologue extends Chapter {
     });
     this.group.add(this.pendulum);
 
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40), new THREE.MeshStandardMaterial({ color: 0x7a2b35, roughness: 1 }));
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40), new THREE.MeshStandardMaterial({ color: STUDIO.yellow, roughness: 0.9 }));
     rug.rotation.x = -Math.PI / 2;
     rug.position.set(-0.9, 0.03, 1.0);
     rug.receiveShadow = true;
     this.group.add(rug);
     const chair = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.5), darkWood);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.5), yellowLacquer);
     seat.position.y = 0.45;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.05), darkWood);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.05), yellowLacquer);
     back.position.set(0, 0.75, 0.23);
     chair.add(seat, back);
     [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]].forEach(([x, z]) => {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), darkWood);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), blackLacquer);
       leg.position.set(x, 0.225, z);
       chair.add(leg);
     });
@@ -239,14 +234,17 @@ export class Prologue extends Chapter {
     this.bunch = new BalloonBunch(ctx.kit, physics, new THREE.Vector3(2.6, 0.95, -2.45), FESTIVE_COLORS.slice(0, 6), 1.3, 0.24, false);
     this.group.add(this.bunch.group);
 
+    this.decorateFrontWall(ctx);
+
     ctx.hero.placeAt(HERO_REST.clone().add(new THREE.Vector3(0, 0.05, 0)));
     ctx.interactions.add({
       id: 'inflate',
       from: 1.5,
       to: STORY_TIMES.windowExit,
-      hint: 'Dotknij balonika (lub przytrzymaj), aby go napełnić',
+      hint: 'Dotykaj balonika, aby go napompować',
+      progress: () => `${Math.round(this.inflate * 100)}%`,
       blockingAt: STORY_TIMES.inflateHold,
-      autoCompleteAfter: 14,
+      autoCompleteAfter: 25,
       targets: () => [ctx.hero.balloon],
       tapAnywhere: true,
       onTap: () => this.pump(ctx, 0.2),
@@ -263,10 +261,29 @@ export class Prologue extends Chapter {
       to: STORY_TIMES.windowExit,
       targets: () => this.bunch.aliveTargets(),
       onTap: (_p, obj) => {
-        this.bunch.pop(this.bunch.indexOf(obj), ctx.particles, ctx.audio);
+        this.bunch.popTouched(obj, ctx.particles, ctx.audio);
       },
       isDone: () => this.bunch.remaining === 0,
     });
+  }
+
+  private decorateFrontWall(ctx: WorldContext): void {
+    const wallZ = -ROOM.half;
+    const right = new THREE.Vector3(1, 0, 0);
+    const sign = new BalloonMosaic(ctx.kit, 'latex', 40);
+    sign.text('FESTIWAL', [0, 3.28, wallZ + 0.03], 0.44, right, 0.012, STUDIO.black);
+    sign.text('BALONÓW', [0, 2.93, wallZ + 0.03], 0.44, right, 0.012, STUDIO.black);
+    this.group.add(sign.build(false));
+    ctx.culler.add(sign);
+
+    const flowersZ = wallZ + 0.16;
+    this.group.add(
+      createFoilFlowers(ctx.kit, [
+        ...foilGarland(new THREE.Vector3(-3.7, 3.88, flowersZ), new THREE.Vector3(3.7, 3.88, flowersZ), 15, 0.29, 0.1),
+        ...foilGarland(new THREE.Vector3(-1.75, 0.9, flowersZ), new THREE.Vector3(-1.75, 2.85, flowersZ), 4, 0.31, 0),
+        ...foilGarland(new THREE.Vector3(1.75, 2.85, flowersZ), new THREE.Vector3(1.75, 0.9, flowersZ), 4, 0.31, 0),
+      ])
+    );
   }
 
   private lastSound = 0;
@@ -290,7 +307,7 @@ export class Prologue extends Chapter {
     const hero = ctx.hero;
     this.bunch.update(dt);
     this.pendulum.rotation.x = Math.sin(wallTime * Math.PI) * 0.22;
-    this.lampLight.intensity = 9 * (1 - smoothstep(9, 12, time));
+    this.lampLight.intensity = 1.6 * (1 - smoothstep(9, 12, time));
     if (this.inflate >= 1 && this.inflatedAt < 0) this.inflatedAt = time;
     const size = 0.07 + easeInOutCubic(this.inflate) * 0.23;
     if (time < STORY_TIMES.windowExit + 1.5 || hero.pinned) {

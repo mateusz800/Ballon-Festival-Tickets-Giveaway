@@ -1,23 +1,17 @@
 import * as THREE from 'three';
 import { Animal, createAstronaut } from '../Animals';
 import { PALETTE } from '../Balloons';
+import { Companion, FRIENDS } from '../Companion';
 import { Chapter, WorldContext } from '../Context';
-import { heightAt, pathX } from '../Layout';
+import { CLOUD_DECK, SPACE, pathX } from '../Layout';
+import { GlowSource } from '../Lights';
 import { BalloonMosaic } from '../Mosaic';
 import { BalloonBunch } from '../Props';
 import { STORY_TIMES } from '../story';
-import { clamp01, smoothstep } from '../util/math';
-import { buildGate } from './gate';
+import { Tangle } from '../Tangle';
+import { createRandom, smoothstep } from '../util/math';
+import { createCat, createUfo } from '../Wildlife';
 import { animalTap, hitProxy, placeAnimal, worldOf } from './helpers';
-
-interface Antenna {
-  group: THREE.Group;
-  broken: boolean;
-  fall: number;
-  velocity: THREE.Vector3;
-  spin: THREE.Vector3;
-  homePosition: THREE.Vector3;
-}
 
 interface Meteor {
   mesh: THREE.Mesh;
@@ -27,16 +21,26 @@ interface Meteor {
   life: number;
 }
 
-const METEOR_TIMES = [46.4, 47.6, 48.5, 49.6, 51.2, 53.4];
-const LAUNCH_TIME = 52.3;
+const METEOR_TIMES = [47.4, 48.6, 49.5, 50.6, 52.2, 54.4];
+const LAUNCH_TIME = 53.3;
+const STATION_HEIGHT = 2.9;
+const COMET_CALL = 'Stuknij w anteny, aby uwolnić Kometkę';
+const FLOAT_SPIN = 0.16;
+
+interface Drifter {
+  root: THREE.Object3D;
+  home: THREE.Vector3;
+  phase: number;
+}
 
 export class Cosmos extends Chapter {
-  private antennas: Antenna[] = [];
+  private readonly antennas = new Tangle(0);
+  private comet!: Companion;
+  private drifters: Drifter[] = [];
   private snag = new THREE.Vector3();
   private freed = false;
-  private freedAt = -1;
   private bunch!: BalloonBunch;
-  private popTimes = [46.8, 47.4, 48.0, 48.7, 49.3, 49.9];
+  private popTimes = [47.8, 48.4, 49.0, 49.7, 50.3, 50.9];
   private popIndex = 0;
   private meteorIndex = 0;
   private meteors: Meteor[] = [];
@@ -48,77 +52,172 @@ export class Cosmos extends Chapter {
   private rocketLaunchedAt = -1;
   private rocketSkipped = false;
   private storyTime = 0;
-  private rocketLight!: THREE.PointLight;
+  private rocketLight!: GlowSource;
   private astronaut!: Animal;
-  private heroTarget = new THREE.Vector3();
   private windSounded = false;
   private dustTimer = 0;
   private dustColor = new THREE.Color(0xbfd8ff);
   private flameColor = new THREE.Color(0xffb347);
   private smokeColor = new THREE.Color(0xc9c6d8);
-  private blink: THREE.PointLight[] = [];
+  private blink: GlowSource[] = [];
   private ctx!: WorldContext;
 
   constructor() {
-    super('cosmos', -184, -250);
+    super('cosmos', -124, -250);
   }
 
   public build(ctx: WorldContext): void {
     this.ctx = ctx;
-    buildGate(ctx, this.group, -190, {
-      title: 'KOSMOS',
-      pillar: [0x2a2550, 0x8f6bff],
-      arch: [0x8f6bff, 0x5fd4ff, 0xe8ecff, 0x2a2550],
-      letters: 0x9be8ff,
-      board: [0x14102e, 0x1d1745],
-      finish: 'chrome',
-    });
+    this.buildWelcomeRing();
+    this.buildDeepSpace();
     this.buildPlanets();
     this.buildSatellite();
     this.buildRocket();
     this.astronaut = createAstronaut(ctx.kit);
-    const az = -203;
-    placeAnimal(ctx, this.group, this.astronaut, pathX(az) + 3.4, az, 1.0, { scale: 1.35 });
-    animalTap(ctx, 'astronaut', this.astronaut, 45, 56, 'Pomachaj astronaucie', () => ctx.audio.spacePing(worldOf(this.astronaut.root, [0, 2, 0]), 0.25), 1.2);
+    const az = -143;
+    const astronautHome = new THREE.Vector3(pathX(az) + 3.6, SPACE.floor + 1.6, az);
+    placeAnimal(ctx, this.group, this.astronaut, astronautHome.x, az, 0, { scale: 1.35, y: astronautHome.y, collide: false });
+    this.drifters.push({ root: this.astronaut.root, home: astronautHome, phase: 1 });
+    animalTap(ctx, 'astronaut', this.astronaut, 47, 57, 'Pomachaj astronaucie', () => ctx.audio.spacePing(worldOf(this.astronaut.root, [0, 2, 0]), 0.25), 1.2);
 
-    const bz = -207;
+    const bz = -147;
     const anchor = new THREE.Vector3(pathX(bz) - 3.4, 0, bz);
-    anchor.y = heightAt(anchor.x, anchor.z) + 1.05;
+    anchor.y = SPACE.floor + 1.05;
     this.bunch = new BalloonBunch(ctx.kit, ctx.physics, anchor, [PALETTE.purple, PALETTE.sky, PALETTE.white, PALETTE.magenta, PALETTE.teal, PALETTE.gold, PALETTE.pink], 2.0, 0.3);
-    ctx.placement.reserve(anchor.x, anchor.z, 1.4);
     this.group.add(this.bunch.group);
     ctx.interactions.add({
       id: 'cosmos-bunch',
-      from: 45,
-      to: 56,
+      from: 47,
+      to: 57,
       targets: () => this.bunch.aliveTargets(),
       onTap: (_p, obj) => {
-        this.bunch.pop(this.bunch.indexOf(obj), ctx.particles, ctx.audio);
+        this.bunch.popTouched(obj, ctx.particles, ctx.audio);
       },
       isDone: () => this.bunch.remaining === 0,
     });
     ctx.interactions.add({
       id: 'untangle',
-      from: 48.5,
-      to: STORY_TIMES.untangleHold + 6,
-      hint: 'Stuknij w anteny satelity, aby uwolnić Iskierkę!',
+      from: 49.5,
+      to: STORY_TIMES.untangleHold + 5,
+      hint: COMET_CALL,
+      progress: () => this.antennas.progress,
       blockingAt: STORY_TIMES.untangleHold,
-      autoCompleteAfter: 14,
-      targets: () => [...this.antennas.filter((a) => !a.broken).map((a) => a.group), ...ctx.hero.getHitTargets()],
+      autoCompleteAfter: 25,
+      targets: () => [...this.antennas.targets(), this.comet.balloon],
       onTap: (_p, obj) => this.breakAntenna(obj),
       isDone: () => this.freed,
-      autoComplete: () => this.antennas.forEach((a) => this.breakAntenna(a.group)),
-      reset: () => {
-        this.freed = false;
-      },
+      autoComplete: () => this.breakAntenna(null),
     });
     this.buildMilkyWay();
+    this.comet = new Companion(ctx.kit, FRIENDS.comet.color);
+    this.placeComet();
+    this.buildVisitors();
+  }
+
+  public isNear(camera: THREE.Vector3, time: number): boolean {
+    return camera.y >= CLOUD_DECK.height && time > 38 && time < 68;
+  }
+
+  private placeComet(): void {
+    this.comet.placeAt(this.snag);
+    this.group.add(this.comet.group);
+  }
+
+  private buildWelcomeRing(): void {
+    const ctx = this.ctx;
+    const center = new THREE.Vector3(pathX(-130), SPACE.floor + 3, -130);
+    const m = new BalloonMosaic(ctx.kit, 'chrome', 55);
+    m.ring(center, 4.6, new THREE.Vector3(0, 0, 1), 0.27, [0x8f6bff, 0x5fd4ff, 0xe8ecff, 0x2a2550], { cluster: true });
+    m.text('KOSMOS', [center.x, center.y + 6.2, center.z], 1.1, new THREE.Vector3(1, 0, 0), 0.06, 0xffca30, { finish: 'glow' });
+    this.group.add(m.build(false));
+    ctx.culler.add(m);
+  }
+
+  private addDrifting(mosaic: BalloonMosaic, home: THREE.Vector3, phase: number): void {
+    const root = new THREE.Group();
+    root.add(mosaic.build(false));
+    root.position.copy(home);
+    this.group.add(root);
+    this.ctx.culler.add(mosaic);
+    this.drifters.push({ root, home, phase });
+  }
+
+  private buildDeepSpace(): void {
+    const ctx = this.ctx;
+    const random = createRandom(909);
+    const around = (near: number, far: number) => {
+      const z = -124 - random() * 76;
+      const angle = random() * Math.PI * 2;
+      const distance = near + random() * (far - near);
+      return new THREE.Vector3(pathX(z) + Math.cos(angle) * distance, SPACE.floor + 2.5 + Math.sin(angle) * distance * 0.8, z);
+    };
+    const rocks = [[0xb9a8ff, 0x9a86e8, 0xd6ccff], [0xffb7d8, 0xe895c0, 0xffd6ea], [0x9fd0ff, 0x7fb4ec, 0xc8e6ff]];
+    const asteroidCount = ctx.quality === 'low' ? 10 : 20;
+    for (let i = 0; i < asteroidCount; i++) {
+      const m = new BalloonMosaic(ctx.kit, 'pearl', 60);
+      const size = 0.5 + random() * 1.3;
+      m.sphere([0, 0, 0], size, size * 0.3, rocks[i % rocks.length], { squash: [1.3, 0.8 + random() * 0.3, 1] });
+      m.sphere([size * 0.8, size * 0.3, 0], size * 0.55, size * 0.24, rocks[i % rocks.length]);
+      this.addDrifting(m, around(6.5, 24), random() * 10);
+    }
+    const starTints = [[0xffd23f, 0xffe680], [0x9be8ff, 0xffffff], [0xffb3d1, 0xffffff]];
+    for (let i = 0; i < 12; i++) {
+      const m = new BalloonMosaic(ctx.kit, 'glow', 60);
+      for (let point = 0; point < 5; point++) {
+        const angle = (point / 5) * Math.PI * 2 + Math.PI / 2;
+        for (let k = 0; k < 4; k++) m.ball([Math.cos(angle) * k * 0.22, Math.sin(angle) * k * 0.22, 0], 0.24 - k * 0.045, starTints[i % starTints.length]);
+      }
+      this.addDrifting(m, around(5, 16), random() * 10);
+    }
+    const nebulae: Array<[number, number, number, number, number]> = [
+      [-60, 30, -250, 120, 0x7a3cff],
+      [55, -10, -245, 110, 0x2f7fff],
+      [-20, -45, -230, 100, 0xff4fa0],
+      [75, 55, -215, 90, 0x28c8c0],
+      [-85, -15, -190, 100, 0x4a5cff],
+    ];
+    nebulae.forEach(([x, y, z, size, color]) => {
+      const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctx.textures.glow, color, transparent: true, opacity: 0.3, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+      cloud.position.set(x, SPACE.floor + y, z);
+      cloud.scale.set(size * 1.5, size, 1);
+      this.group.add(cloud);
+    });
+  }
+
+  private buildVisitors(): void {
+    const ctx = this.ctx;
+    const y = SPACE.floor;
+    this.addCrossing(ctx, {
+      id: 'ufo',
+      animal: createUfo(ctx.kit),
+      route: [new THREE.Vector3(pathX(-160) + 22, y + 12, -166), new THREE.Vector3(pathX(-158) + 3, y + 5.4, -160), new THREE.Vector3(pathX(-158) - 5, y + 6.2, -162), new THREE.Vector3(pathX(-164) - 26, y + 16, -172)],
+      at: 48.2,
+      duration: 6.5,
+      gait: 'fly',
+      hint: 'Przywitaj kosmitę',
+      onStart: (p) => ctx.audio.spacePing(p, 0.3),
+      onTap: (p) => {
+        ctx.audio.spacePing(p, 0.3);
+        ctx.audio.squeak(p, 0.2);
+      },
+    });
+    this.addCrossing(ctx, {
+      id: 'space-cat',
+      animal: createCat(ctx.kit, 0x8f6bff),
+      route: [new THREE.Vector3(pathX(-166) - 9, y + 2.4, -169.5), new THREE.Vector3(pathX(-168) - 0.5, y + 1.6, -172), new THREE.Vector3(pathX(-168) + 10, y + 4, -170)],
+      at: 54.2,
+      duration: 4,
+      gait: 'swim',
+      scale: 1.3,
+      hint: 'Dotknij kosmicznego kota',
+      onTap: (p) => ctx.audio.squeak(p, 0.22),
+    });
   }
 
   private buildPlanets(): void {
     const ctx = this.ctx;
     const saturn = new THREE.Group();
-    saturn.position.set(pathX(-212) - 26, 15, -214);
+    saturn.position.set(pathX(-152) - 26, SPACE.floor + 15, -154);
     const s = new BalloonMosaic(ctx.kit, 'pearl', 90);
     s.sphere([0, 0, 0], 6, 0.42, (p) => {
       const band = Math.floor((p.y + 6) * 1.3) % 3;
@@ -132,7 +231,7 @@ export class Cosmos extends Chapter {
     this.planets.push(saturn);
 
     const jupiter = new THREE.Group();
-    jupiter.position.set(pathX(-238) + 34, 22, -246);
+    jupiter.position.set(pathX(-178) + 30, SPACE.floor + 22, -190);
     const j = new BalloonMosaic(ctx.kit, 'pearl', 90);
     j.sphere([0, 0, 0], 7.5, 0.5, (p) => {
       const local = p;
@@ -146,13 +245,16 @@ export class Cosmos extends Chapter {
     this.planets.push(jupiter);
 
     const small: Array<[number, number, number, number, number[], 'pearl' | 'chrome']> = [
-      [pathX(-200) + 12, 9, -202, 1.8, [0xc84a32, 0xe0643c, 0xa83a2a], 'pearl'],
-      [pathX(-228) - 15, 10, -230, 3.0, [0x2f7fd6, 0x3fb04a, 0x2364aa, 0xffffff], 'pearl'],
-      [pathX(-195) - 9, 12, -198, 1.4, [0xc9ccd3, 0xa8acb5], 'chrome'],
+      [pathX(-140) + 12, 9, -142, 1.8, [0xc84a32, 0xe0643c, 0xa83a2a], 'pearl'],
+      [pathX(-168) - 15, 10, -170, 3.0, [0x2f7fd6, 0x3fb04a, 0x2364aa, 0xffffff], 'pearl'],
+      [pathX(-135) - 9, 12, -138, 1.4, [0xc9ccd3, 0xa8acb5], 'chrome'],
+      [pathX(-150) - 14, -9, -158, 3.4, [0x28b0a8, 0x5fe0d0, 0x1b7f88], 'pearl'],
+      [pathX(-165) + 15, -11, -176, 4.2, [0xff7eb6, 0xffb3d1, 0xd8508c], 'pearl'],
+      [pathX(-140) + 11, -10, -146, 2.2, [0xffb347, 0xffd98a, 0xe0803c], 'pearl'],
     ];
     small.forEach(([x, y, z, r, colors, finish]) => {
       const planet = new THREE.Group();
-      planet.position.set(x, y, z);
+      planet.position.set(x, SPACE.floor + y, z);
       const m = new BalloonMosaic(ctx.kit, finish, 70);
       m.sphere([0, 0, 0], r, 0.28, colors);
       planet.add(m.build(false));
@@ -164,13 +266,10 @@ export class Cosmos extends Chapter {
 
   private buildSatellite(): void {
     const ctx = this.ctx;
-    const z = -214;
+    const z = -154;
     const sx = pathX(z) + 3.9;
-    const ground = heightAt(sx, z);
-    const bodyY = ground + 2.9;
+    const bodyY = SPACE.floor + STATION_HEIGHT;
     const m = new BalloonMosaic(ctx.kit, 'chrome', 45);
-    m.line([sx, ground, z], [sx, bodyY - 0.8, z], 0.16, [0x5a5a6a, 0x8a8a9a], { cluster: true });
-    m.sphere([sx, ground + 0.2, z], 0.7, 0.18, [0x2a2550], { minY: 0 });
     const half = 0.75;
     for (let face = 0; face < 6; face++) {
       const n = [
@@ -195,10 +294,8 @@ export class Cosmos extends Chapter {
     this.group.add(m.build());
     ctx.culler.add(m);
     ctx.physics.addBox(new THREE.Vector3(sx - 0.8, bodyY - 0.8, z - 0.8), new THREE.Vector3(sx + 0.8, bodyY + 0.8, z + 0.8));
-    ctx.physics.addCapsule(new THREE.Vector3(sx, ground, z), new THREE.Vector3(sx, bodyY - 0.8, z), 0.35);
-    ctx.placement.reserve(sx, z, 2.6);
 
-    this.snag.set(pathX(z) + 1.75, ground + 2.65, z + 0.2);
+    this.snag.set(pathX(z) + 1.75, SPACE.floor + 2.65, z + 0.2);
     const ends = [
       new THREE.Vector3(this.snag.x - 0.45, this.snag.y + 0.45, z + 0.65),
       new THREE.Vector3(this.snag.x - 0.55, this.snag.y - 0.35, z - 0.45),
@@ -221,27 +318,21 @@ export class Cosmos extends Chapter {
       a.ball(local.clone().addScaledVector(dir, 0.1), 0.1, 0xff3a5a, { finish: 'glow' });
       group.add(a.build(false));
       ctx.culler.add(a);
-      const light = new THREE.PointLight(0xff3a5a, 0, 3, 2);
+      const light = new GlowSource(0xff3a5a, 0, 3, 2);
       light.position.copy(local);
       group.add(light);
       this.blink.push(light);
       this.group.add(group);
-      this.antennas.push({ group, broken: false, fall: 0, velocity: new THREE.Vector3(), spin: new THREE.Vector3(), homePosition: start.clone() });
+      this.antennas.add(group);
     });
   }
 
   private buildRocket(): void {
     const ctx = this.ctx;
-    const z = -227;
+    const z = -167;
     const x = pathX(z) - 7.5;
-    const ground = heightAt(x, z);
+    const ground = SPACE.floor - 1.5;
     this.rocketBase.set(x, ground, z);
-    const pad = new BalloonMosaic(ctx.kit, 'chrome', 55);
-    pad.sphere([x, ground, z], 2.2, 0.24, [0x3a3a4a, 0x5a5a6a], { minY: 0, squash: [1, 0.22, 1] });
-    pad.line([x - 2.4, ground, z - 0.6], [x - 2.4, ground + 7.5, z - 0.6], 0.14, [0xd7263d, 0xf4f1ea], { cluster: true });
-    pad.line([x - 2.4, ground + 5.5, z - 0.6], [x - 1.0, ground + 5.5, z - 0.2], 0.1, [0xc9ccd3]);
-    this.group.add(pad.build());
-    ctx.culler.add(pad);
     const m = new BalloonMosaic(ctx.kit, 'pearl', 55);
     const bodyR = 0.85;
     m.surface((u, v, out) => out.set(Math.cos(u * Math.PI * 2) * bodyR, 0.6 + v * 4.2, Math.sin(u * Math.PI * 2) * bodyR), 0.17, (p) => (p.y > 2.3 && p.y < 2.75 ? 0xd7263d : 0xf4f1ea), { closedU: true });
@@ -262,16 +353,15 @@ export class Cosmos extends Chapter {
     ctx.culler.add(m);
     this.rocket.position.copy(this.rocketBase).setY(ground + 0.35);
     this.group.add(this.rocket);
-    this.rocketLight = new THREE.PointLight(0xffa040, 0, 18, 2);
+    this.rocketLight = new GlowSource(0xffa040, 0, 18, 2);
     this.rocketLight.position.set(0, -0.2, 0);
     this.rocket.add(this.rocketLight);
     ctx.physics.addCapsule(new THREE.Vector3(x, ground, z), new THREE.Vector3(x, ground + 7, z), 1.3);
-    ctx.placement.reserve(x, z, 3.2);
     const hit = hitProxy(this.rocket, new THREE.CylinderGeometry(1.2, 1.4, 7, 8), new THREE.Vector3(0, 3.5, 0));
     ctx.interactions.add({
       id: 'rocket',
-      from: 49,
-      to: 57,
+      from: 52,
+      to: 58,
       hint: 'Odpal rakietę!',
       targets: () => (this.rocketLaunchedAt < 0 && !this.rocketSkipped ? [hit] : []),
       onTap: () => this.launch(),
@@ -286,7 +376,7 @@ export class Cosmos extends Chapter {
   }
 
   private buildMilkyWay(): void {
-    const geo = new THREE.TorusGeometry(95, 9, 8, 120, Math.PI);
+    const geo = new THREE.TorusGeometry(95, 9, 8, 200);
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -313,44 +403,43 @@ export class Cosmos extends Chapter {
           vec2 cell = floor(vec2(angle * 260.0, t * 50.0));
           float star = step(0.985, hash(cell)) * (0.6 + 0.4 * sin(uTime * 3.0 + hash(cell + 3.1) * 20.0));
           vec3 color = mix(vec3(0.55, 0.35, 0.95), vec3(0.4, 0.8, 1.0), t) * core * 0.55 + vec3(1.0) * star * core;
-          float ground = smoothstep(0.0, 18.0, vLocal.y);
-          gl_FragColor = vec4(color, ground * uOpacity * (core * 0.5 + star));
+          gl_FragColor = vec4(color, uOpacity * (core * 0.5 + star));
         }`,
     });
     this.milkyWay = new THREE.Mesh(geo, mat);
-    this.milkyWay.position.set(10, -8, -320);
+    this.milkyWay.position.set(10, SPACE.floor - 14, -260);
     this.milkyWay.rotation.set(0, 0.15, 0.08);
     this.milkyWay.frustumCulled = false;
     this.group.add(this.milkyWay);
   }
 
-  private breakAntenna(obj: THREE.Object3D | null): void {
-    let antenna = this.antennas.find((a) => {
-      let node: THREE.Object3D | null = obj;
-      while (node) {
-        if (node === a.group) return true;
-        node = node.parent;
-      }
-      return false;
-    });
-    if (!antenna) antenna = this.antennas.find((a) => !a.broken);
-    if (!antenna || antenna.broken) return;
-    antenna.broken = true;
-    antenna.velocity.set(-1.2 + Math.random(), 1.4, (Math.random() - 0.5) * 2);
-    antenna.spin.set((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+  private breakAntenna(touched: THREE.Object3D | null): void {
+    if (this.freed) return;
+    this.antennas.breakStrand(touched);
     this.ctx.audio.crack(this.snag);
     this.ctx.particles.sparks.burst(this.snag, 16, 2, new THREE.Color(0x9be8ff), 0.2, 0.6, 0.5, 1.5);
-    if (this.antennas.every((a) => a.broken) && !this.freed) {
-      this.freed = true;
-      this.ctx.audio.chime(this.snag, 2);
-      this.ctx.audio.whoosh(this.snag, 0.3);
-      this.ctx.particles.sparks.burst(this.snag, 60, 3, new THREE.Color(0xffd27a), 0.35, 1.2, 0.5, 1.5);
-    }
+    if (this.antennas.isUndone) this.freeComet();
+  }
+
+  private freeComet(): void {
+    this.freed = true;
+    this.ctx.hero.welcome(this.comet);
+    this.ctx.audio.chime(this.snag, 2);
+    this.ctx.audio.chime(this.snag, 9);
+    this.ctx.audio.whoosh(this.snag, 0.3);
+    this.ctx.particles.sparks.burst(this.snag, 80, 3.5, new THREE.Color(0xc9a8ff), 0.3, 1.3, 0.5, 1.5);
+  }
+
+  private struggle(dt: number, wallTime: number): void {
+    const tug = this.snag.clone();
+    tug.x += Math.sin(wallTime * 7) * 0.07;
+    tug.y += Math.sin(wallTime * 5.3) * 0.06;
+    this.comet.update(tug, 10, dt, 1);
   }
 
   private spawnMeteor(ctx: WorldContext): void {
     const cam = ctx.camera.position;
-    const from = new THREE.Vector3(cam.x - 30 + Math.random() * 60, 45 + Math.random() * 15, cam.z - 50 - Math.random() * 30);
+    const from = new THREE.Vector3(cam.x - 30 + Math.random() * 50, cam.y + 36 + Math.random() * 15, cam.z - 50 - Math.random() * 30);
     const to = from.clone().add(new THREE.Vector3(18 + Math.random() * 12, -38, 10 + Math.random() * 10));
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), this.meteorMaterial);
     mesh.frustumCulled = false;
@@ -362,8 +451,8 @@ export class Cosmos extends Chapter {
 
   public update(time: number, dt: number, wallTime: number, ctx: WorldContext): void {
     this.storyTime = time;
-    const solarWind = smoothstep(45.6, 47.2, time) * (1 - smoothstep(51.8, 54.5, time));
-    ctx.physics.windStrength = 0.3 + solarWind * 4.2;
+    const solarWind = smoothstep(46.8, 48.2, time) * (1 - smoothstep(52.8, 55.5, time));
+    ctx.physics.windStrength = 0.3 + solarWind * 1.4;
     ctx.physics.gustiness = 0.2 + solarWind * 0.8;
     ctx.physics.windDirection.set(0.85, 0, 0.2).normalize();
     ctx.audio.setStorm(solarWind * 0.6);
@@ -401,39 +490,17 @@ export class Cosmos extends Chapter {
     }
     this.bunch.update(dt);
 
-    const hero = ctx.hero;
-    if (!this.freed && time >= 48.4 && time < STORY_TIMES.untangleHold + 6) {
-      const k = clamp01((time - 48.4) / 1.4);
-      this.heroTarget.copy(this.snag);
-      if (k < 1) this.heroTarget.lerp(hero.position, 1 - k * k);
-      hero.stuck = hero.position.distanceTo(this.snag) < 0.6;
-      ctx.heroOverride = this.heroTarget;
-      if (!this.windSounded) {
-        this.windSounded = true;
-        ctx.audio.whoosh(hero.position, 0.35);
-      }
-    } else if (this.freed) {
-      if (this.freedAt < 0) this.freedAt = time;
-      hero.stuck = false;
-      ctx.heroOverride = null;
+    if (!this.freed) this.struggle(dt, wallTime);
+    if (!this.windSounded && time >= 49.4) {
+      this.windSounded = true;
+      ctx.audio.whoosh(this.snag, 0.35);
     }
-
-    this.antennas.forEach((a, i) => {
-      if (!a.broken) {
-        this.blink[i].intensity = Math.sin(wallTime * 6 + i * 2) > 0.3 ? 1.5 : 0;
-        return;
-      }
-      this.blink[i].intensity = 0;
-      if (a.fall > 4) {
-        a.group.visible = false;
-        return;
-      }
-      a.fall += dt;
-      a.velocity.y -= 3.5 * dt;
-      a.group.position.addScaledVector(a.velocity, dt);
-      a.group.rotation.x += a.spin.x * dt;
-      a.group.rotation.y += a.spin.y * dt;
-      a.group.rotation.z += a.spin.z * dt;
+    this.antennas.update(dt);
+    this.blink.forEach((light, i) => (light.intensity = !this.antennas.isBroken(i) && Math.sin(wallTime * 6 + i * 2) > 0.3 ? 1.5 : 0));
+    this.drifters.forEach(({ root, home, phase }) => {
+      root.position.y = home.y + Math.sin(wallTime * 0.7 + phase) * 0.35;
+      root.rotation.y = wallTime * FLOAT_SPIN + phase;
+      root.rotation.z = Math.sin(wallTime * 0.4 + phase) * 0.3;
     });
 
     if (this.rocketLaunchedAt < 0 && time >= LAUNCH_TIME && this.freed) this.launch();
@@ -458,22 +525,20 @@ export class Cosmos extends Chapter {
     }
 
     this.astronaut.update(wallTime, dt);
-    const planetsVisible = ctx.camera.position.z < -168;
     this.planets.forEach((p, i) => {
-      p.visible = planetsVisible;
       p.rotation.y = wallTime * (0.03 + i * 0.012);
     });
 
-    const milky = smoothstep(52.5, 56, time);
+    const milky = smoothstep(53.5, 57, time);
     const mat = this.milkyWay.material as THREE.ShaderMaterial;
-    mat.uniforms.uOpacity.value = milky * (1 - smoothstep(60, 64, time));
+    mat.uniforms.uOpacity.value = milky * (1 - smoothstep(62.5, 64, time));
     mat.uniforms.uTime.value = wallTime;
     this.milkyWay.visible = mat.uniforms.uOpacity.value > 0.001;
   }
 
-  public reset(ctx: WorldContext): void {
+  public reset(): void {
     this.freed = false;
-    this.freedAt = -1;
+    this.placeComet();
     this.windSounded = false;
     this.popIndex = 0;
     this.meteorIndex = 0;
@@ -488,26 +553,15 @@ export class Cosmos extends Chapter {
     this.rocket.visible = true;
     this.rocket.position.copy(this.rocketBase).setY(this.rocketBase.y + 0.35);
     this.rocketLight.intensity = 0;
-    this.antennas.forEach((a) => {
-      a.broken = false;
-      a.fall = 0;
-      a.group.visible = true;
-      a.group.position.copy(a.homePosition);
-      a.group.rotation.set(0, 0, 0);
-    });
-    ctx.hero.stuck = false;
+    this.antennas.reset();
   }
 
   public skipPast(): void {
+    this.ctx.hero.welcome(this.comet);
     this.freed = true;
-    this.freedAt = 0;
     this.popIndex = this.popTimes.length;
     this.meteorIndex = METEOR_TIMES.length;
-    this.antennas.forEach((a) => {
-      a.broken = true;
-      a.fall = 5;
-      a.group.visible = false;
-    });
+    this.antennas.clearAway();
     this.rocketSkipped = true;
     this.rocket.visible = false;
   }
