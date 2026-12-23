@@ -8,7 +8,7 @@ export interface TicketRecord {
   id: string;
   ageLabel: string;
   birthDate: string; // YYYY-MM-DD
-  pdfPath: string;
+  file: string;
   downloadFilename: string;
 }
 
@@ -16,12 +16,6 @@ export interface TicketLookupResult {
   found: boolean;
   ticket?: TicketRecord;
   message?: string;
-}
-
-export interface ITicketProvider {
-  verifyBirthDate(day: number, month: number, year: number): Promise<TicketLookupResult>;
-  findByIds(ids: string[]): TicketRecord[];
-  totalCount(): number;
 }
 
 export interface ExperienceUIState {

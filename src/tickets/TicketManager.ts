@@ -1,46 +1,32 @@
-import { TICKETS_CONFIG } from '../config/ticketsConfig';
-import { ITicketProvider, TicketLookupResult, TicketRecord } from '../types/experience';
+import { TicketLookupResult, TicketRecord } from '../types/experience';
 import { saveBlob } from '../util/saveBlob';
 import { readStoredList, writeStoredList } from '../util/storage';
+import { MissingGiftKeyError, openTicketIndex, openTicketPdf } from './TicketVault';
 
 const UNLOCKED_TICKETS_KEY = 'balloon-world.unlocked-tickets';
 
-export class LocalConfigTicketProvider implements ITicketProvider {
-  async verifyBirthDate(day: number, month: number, year: number): Promise<TicketLookupResult> {
-    const normalized = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const match = TICKETS_CONFIG.find((t) => t.birthDate === normalized);
-
-    if (!match) {
-      return {
-        found: false,
-        message:
-          'Nie znaleźliśmy biletu dla tej daty urodzenia. Sprawdź wpisane dane i spróbuj ponownie.',
-      };
-    }
-
-    return {
-      found: true,
-      ticket: match,
-    };
-  }
-
-  findByIds(ids: string[]): TicketRecord[] {
-    return TICKETS_CONFIG.filter((ticket) => ids.includes(ticket.id));
-  }
-
-  totalCount(): number {
-    return TICKETS_CONFIG.length;
-  }
+export interface WalletContents {
+  unlocked: TicketRecord[];
+  total: number;
 }
 
 export class TicketManager {
-  constructor(private readonly provider: ITicketProvider = new LocalConfigTicketProvider()) {}
+  private tickets: TicketRecord[] = [];
 
-  public async checkBirthDate(
-    day: number,
-    month: number,
-    year: number
-  ): Promise<TicketLookupResult> {
+  public async load(): Promise<{ wallet?: WalletContents; error?: string }> {
+    try {
+      this.tickets = await openTicketIndex();
+      return { wallet: { unlocked: this.unlockedTickets(), total: this.tickets.length } };
+    } catch (error) {
+      if (error instanceof MissingGiftKeyError) {
+        return { error: 'Bilety otworzą się po wejściu z linku lub kodu QR z prezentu.' };
+      }
+      console.error(error);
+      return { error: 'Nie udało się otworzyć biletów. Sprawdź internet i otwórz ponownie link z prezentu.' };
+    }
+  }
+
+  public checkBirthDate(day: number, month: number, year: number): TicketLookupResult {
     if (
       !Number.isInteger(day) ||
       !Number.isInteger(month) ||
@@ -57,45 +43,38 @@ export class TicketManager {
         message: 'Wpisz poprawny dzień, miesiąc oraz pełny rok urodzenia (np. 1996).',
       };
     }
-    const result = await this.provider.verifyBirthDate(day, month, year);
-    if (result.ticket) this.rememberUnlocked(result.ticket);
-    return result;
+    const birthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const ticket = this.tickets.find((candidate) => candidate.birthDate === birthDate);
+    if (!ticket) {
+      return {
+        found: false,
+        message: 'Nie znaleźliśmy biletu dla tej daty urodzenia. Sprawdź wpisane dane i spróbuj ponownie.',
+      };
+    }
+    this.rememberUnlocked(ticket);
+    return { found: true, ticket };
   }
 
-  public unlockedTickets(): TicketRecord[] {
-    return this.provider.findByIds(readStoredList(UNLOCKED_TICKETS_KEY));
-  }
-
-  public totalCount(): number {
-    return this.provider.totalCount();
-  }
-
-  private rememberUnlocked(ticket: TicketRecord): void {
-    const ids = new Set([...readStoredList(UNLOCKED_TICKETS_KEY), ticket.id]);
-    writeStoredList(UNLOCKED_TICKETS_KEY, [...ids]);
-  }
-
-  /**
-   * Pobiera oryginalny plik PDF z /tickets/ w sposób niezawodny na Android Chrome, iOS i desktopie.
-   */
   public async downloadPdf(ticket: TicketRecord): Promise<{ ok: boolean; error?: string }> {
     try {
-      const response = await fetch(ticket.pdfPath);
-      const contentType = response.headers.get('content-type') ?? '';
-      if (!response.ok || contentType.includes('text/html')) {
-        return {
-          ok: false,
-          error:
-            'Plik PDF biletu nie został jeszcze umieszczony w folderze /public/tickets/.',
-        };
-      }
-      saveBlob(await response.blob(), ticket.downloadFilename);
+      saveBlob(await openTicketPdf(ticket), ticket.downloadFilename);
       return { ok: true };
-    } catch {
+    } catch (error) {
+      console.error(error);
       return {
         ok: false,
         error: 'Nie udało się pobrać pliku PDF. Sprawdź połączenie i spróbuj ponownie.',
       };
     }
+  }
+
+  private unlockedTickets(): TicketRecord[] {
+    const ids = readStoredList(UNLOCKED_TICKETS_KEY);
+    return this.tickets.filter((ticket) => ids.includes(ticket.id));
+  }
+
+  private rememberUnlocked(ticket: TicketRecord): void {
+    const ids = new Set([...readStoredList(UNLOCKED_TICKETS_KEY), ticket.id]);
+    writeStoredList(UNLOCKED_TICKETS_KEY, [...ids]);
   }
 }

@@ -5,11 +5,32 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const PREVIEW_IMAGE_SIZE = {width: '1200', height: '630'};
+
+function linkPreviewTags(siteUrl: string | undefined) {
+  if (!siteUrl) return [];
+  const properties = {
+    'og:url': `${siteUrl}/`,
+    'og:image': `${siteUrl}/og-image.png`,
+    'og:image:width': PREVIEW_IMAGE_SIZE.width,
+    'og:image:height': PREVIEW_IMAGE_SIZE.height,
+  };
+  return Object.entries(properties).map(([property, content]) => ({
+    tag: 'meta',
+    attrs: {property, content},
+    injectTo: 'head' as const,
+  }));
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'link-preview',
+        transformIndexHtml: () => linkPreviewTags(process.env.SITE_URL),
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
@@ -47,14 +68,11 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mp3}'],
+          maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+          globIgnores: ['og-image.png'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mp3,bin}'],
           navigateFallbackDenylist: [/^\/tickets\//],
           runtimeCaching: [
-            {
-              urlPattern: /\/tickets\/.*\.pdf$/i,
-              handler: 'NetworkOnly',
-            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, LoaderCircle, Plus, Ticket } from 'lucide-react';
 import { TicketManager } from '../tickets/TicketManager';
 import { TicketRecord } from '../types/experience';
@@ -12,17 +12,34 @@ const BIRTH_DATE_FIELDS = [
 const EMPTY_BIRTH_DATE = { day: '', month: '', year: '' };
 
 export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) => {
-  const [tickets, setTickets] = useState(() => manager.unlockedTickets());
-  const [formOpen, setFormOpen] = useState(tickets.length === 0);
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
   const [birthDate, setBirthDate] = useState(EMPTY_BIRTH_DATE);
   const [notice, setNotice] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const total = manager.totalCount();
 
-  const unlock = async (event: React.FormEvent) => {
+  useEffect(() => {
+    let cancelled = false;
+    void manager.load().then(({ wallet, error }) => {
+      if (cancelled) return;
+      if (!wallet) {
+        setNotice(error ?? 'Nie udało się otworzyć biletów.');
+        return;
+      }
+      setTickets(wallet.unlocked);
+      setTotal(wallet.total);
+      setFormOpen(wallet.unlocked.length === 0);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [manager]);
+
+  const unlock = (event: React.FormEvent) => {
     event.preventDefault();
     setNotice(null);
-    const result = await manager.checkBirthDate(Number(birthDate.day), Number(birthDate.month), Number(birthDate.year));
+    const result = manager.checkBirthDate(Number(birthDate.day), Number(birthDate.month), Number(birthDate.year));
     if (!result.ticket) {
       setNotice(result.message ?? 'Niepoprawna data urodzenia.');
       return;
@@ -88,7 +105,7 @@ export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) 
       )}
 
       {formOpen && (
-        <form onSubmit={(event) => void unlock(event)} className={tickets.length > 0 ? 'mt-4' : ''} noValidate>
+        <form onSubmit={(event) => unlock(event)} className={tickets.length > 0 ? 'mt-4' : ''} noValidate>
           <p className="text-balance text-center text-sm">Wpisz datę urodzenia, a pojawi się Twój bilet.</p>
           <div className="mt-3 grid grid-cols-[1fr_1fr_1.35fr] gap-2">
             {BIRTH_DATE_FIELDS.map(({ name, label, placeholder, maxLength }) => (

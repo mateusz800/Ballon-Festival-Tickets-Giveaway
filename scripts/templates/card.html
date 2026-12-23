@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Kartka z prezentem</title>
+    <style>
+      @page { size: A5 portrait; margin: 0; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Poppins, 'Segoe UI', sans-serif; text-align: center; color: #000; }
+      main { width: 148mm; height: 209mm; margin: 0 auto; display: flex; flex-direction: column; align-items: center; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      img { width: 100%; display: block; }
+      .qr { width: 72mm; margin-top: 6mm; }
+      .qr svg { width: 100%; display: block; }
+      h1 { margin: 3mm 8mm 0; font-size: 22pt; line-height: 1.15; }
+      p { margin: 3mm 12mm 0; font-size: 12pt; line-height: 1.4; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="{{PREVIEW}}" alt="World Balloon Festival" />
+      <div class="qr">{{QR}}</div>
+      <h1>Zeskanuj aparatem i włącz dźwięk</h1>
+      <p>Na końcu podróży wpisz datę urodzenia, a pojawi się bilet.</p>
+    </main>
+  </body>
+</html>
