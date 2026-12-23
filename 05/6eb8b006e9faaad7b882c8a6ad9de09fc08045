@@ -1,0 +1,111 @@
+src/world/Atmosphere.ts
+  s_d589e949f4233d::t_ffcaa39e6ac074 1-22,24-26,40-59,61-72,79-185,187-200,204-208,214-217,219-276
+  s_d589e949f4233d::t_af1043f751a64d 23,27-39,60,186,209-213,218
+  s_d589e949f4233d::t_b2626d13257dd4 73-78,201-203
+src/world/Terrain.ts
+  s_d589e949f4233d::t_3d13c6650e26a5 1-415
+src/world/Layout.ts
+  s_d589e949f4233d::t_a9074062b0ca7d 1-82
+src/world/Balloons.ts
+  s_d589e949f4233d::t_921fe612fedfc2 312-325,333-334,355,364
+  s_d589e949f4233d::t_131393beffc731 306
+  s_d589e949f4233d::t_2b9008500765ed 105,108,128-130,132-134,142,170,201-205,279
+  s_d589e949f4233d::t_a30f53a345f802 4-8,104,106-107,109-110,127,131,135-141,143-145,198-199,207,209-232,238,241,277
+  s_d589e949f4233d::t_2898793e0a3aaf 1-3,9-103,111-113,116-125,146-169,171-197,200,206,208,233-237,239-240,242-267,269-276,278,280-305,307-311,326-332,335-354,356-363,365-427
+  s_d589e949f4233d::t_1e6bdafbfff29c 114-115,126,268
+src/world/Placement.ts
+  s_d589e949f4233d::t_e703bc48090bb3 1-62
+src/world/Audio.ts
+  s_d589e949f4233d::t_257396c73bb20f 1-1142
+src/world/Animals.ts
+  s_d589e949f4233d::t_30844e4b6b030f 1-364
+  s_d589e949f4233d::t_2c1bb777747a28 365-447
+  s_d589e949f4233d::t_85cd40b7ae364b 448-469
+src/world/Props.ts
+  s_d589e949f4233d::t_1c4b1e9658e0e0 1-477
+src/types/experience.ts
+  s_d589e949f4233d::t_18e2c252f569a6 1-2,29,35-36
+src/world/Instancing.ts
+  s_d589e949f4233d::t_a8dafb0532e49b 1-124
+src/world/Mosaic.ts
+  s_d589e949f4233d::t_bff06b00748585 1-366
+src/world/util/math.ts
+  s_d589e949f4233d::t_21960ad9c9d0c9 1-51
+src/world/story.ts
+  s_d589e949f4233d::t_257396c73bb20f 1-64
+src/world/chapters/Cosmos.ts
+  s_d589e949f4233d::t_034a7143669106 461,463
+  s_d589e949f4233d::t_0912836252e405 1-460,462,464-514
+src/world/chapters/Ocean.ts
+  s_d589e949f4233d::t_5d3877a6b1a2eb 1-220,222-439
+  s_d589e949f4233d::t_bff06b00748585 221
+src/ui/UIManager.ts
+  s_d589e949f4233d::t_18e2c252f569a6 1-2,13,19-20,22,70-86,118,123-126
+src/index.css
+  s_d589e949f4233d::t_35d7c3a0e031ac 53-112
+  s_d589e949f4233d::t_9e03341397a578 52
+src/world/chapters/City.ts
+  s_d589e949f4233d::t_34579976df4a40 1-403
+src/world/chapters/Prologue.ts
+  s_d589e949f4233d::t_8d2ecc951b4993 1-38,40-153,159-214,216,218-329,335-349
+  s_d589e949f4233d::t_ffcaa39e6ac074 39,154-158,215,217
+  s_d589e949f4233d::t_f695f0c48a5f2c 330-334
+src/world/Context.ts
+  s_d589e949f4233d::t_6969f0396ab3a2 1-5,7-28,30-43,45-61
+  s_d589e949f4233d::t_41049b21a420f0 6,29
+  s_d589e949f4233d::t_1e6bdafbfff29c 44
+src/world/Interactions.ts
+  s_d589e949f4233d::t_5e8fceb6fc27c2 1-150
+src/world/Physics.ts
+  s_d589e949f4233d::t_22fda3a9276a54 1-104,107-413
+  s_d589e949f4233d::t_2898793e0a3aaf 105-106
+src/world/CameraRig.ts
+  s_d589e949f4233d::t_ef583eac5f5f68 1-121
+src/world/PostFX.ts
+  s_d589e949f4233d::t_034a7143669106 1-109
+src/world/Flora.ts
+  s_d589e949f4233d::t_a8dafb0532e49b 1-397
+src/world/Particles.ts
+  s_d589e949f4233d::t_d860ad0a83b6b9 1-367
+src/world/chapters/helpers.ts
+  s_d589e949f4233d::t_592752b1006ef3 1-50
+  s_d589e949f4233d::t_34579976df4a40 51-61
+src/world/chapters/gate.ts
+  s_d589e949f4233d::t_4ff0d02c546397 1-46
+src/world/Hero.ts
+  s_d589e949f4233d::t_8d2ecc951b4993 1-106,108-144
+  s_d589e949f4233d::t_ffcaa39e6ac074 107
+src/world/Textures.ts
+  s_d589e949f4233d::t_03223aa948a2e1 1-319
+src/App.tsx
+  s_d589e949f4233d::t_ffcaa39e6ac074 73
+  s_d589e949f4233d::t_64769cc315c175 9,17,23,29-30,52,56-70,72,74-76,79-81,86-88,92,102-103,140,150,194-203,205,209-214,221
+src/world/chapters/Jungle.ts
+  s_d589e949f4233d::t_87b72b082f4ab0 1-253
+src/world/chapters/Festival.ts
+  s_d589e949f4233d::t_daf103447c82d6 8-9,184-191,196-221
+  s_d589e949f4233d::t_5e8fceb6fc27c2 1-7,10-183,192-195,222-368
+src/world/Engine.ts
+  s_d589e949f4233d::t_f695f0c48a5f2c 1-6,9,12,14,16-63,65,67,69-143,145-151,154-162,164-167,170-220,222-294,296-298,300-327,329-354,356-378,380-388
+  s_d589e949f4233d::t_ef583eac5f5f68 7-8,10-11,13,64,66,144,152-153,163,168-169,221,295,328,379
+  s_d589e949f4233d::t_6969f0396ab3a2 15,68,299
+  s_d589e949f4233d::t_034a7143669106 355
+package-lock.json
+  s_d589e949f4233d::t_31e31c5839fe16 1-8991
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "056eb8b006e9faaad7b882c8a6ad9de09fc08045",
+  "prompts": {},
+  "sessions": {
+    "s_d589e949f4233d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "156085e8-4a3a-46c4-a8dc-7cf74e560f71",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "budnikm <mateusz.budnik@comarch.com>"
+    }
+  }
+}
