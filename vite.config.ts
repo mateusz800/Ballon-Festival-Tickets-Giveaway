@@ -18,8 +18,8 @@ export default defineConfig(() => {
           name: 'Balloon World – World Balloon Festival Gdańsk',
           short_name: 'BalloonWorld',
           description: 'Interaktywne zaproszenie 3D na World Balloon Festival w Gdańsku.',
-          theme_color: '#0b0d18',
-          background_color: '#0b0d18',
+          theme_color: '#ffca30',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
@@ -48,7 +48,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mp3}'],
           navigateFallbackDenylist: [/^\/tickets\//],
           runtimeCaching: [
             {

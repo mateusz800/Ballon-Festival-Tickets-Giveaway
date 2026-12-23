@@ -1,4 +1,6 @@
-import { ExperienceUIState, SceneId } from '../types/experience';
+import { ExperienceUIState } from '../types/experience';
+import { InteractionPrompt } from '../world/Interactions';
+import { ChapterId } from '../world/story';
 
 /**
  * UIManager utrzymuje zsynchronizowany stan HUD, karty zaproszenia oraz komunikatów
@@ -9,15 +11,15 @@ export class UIManager {
     loadingProgress: 0,
     isReady: false,
     webglError: false,
-    activeScene: 'birth',
+    activeScene: 'prologue',
     elapsed: 0,
     isMuted: false,
-    interactionHint: null,
+    prompt: null,
+    isStarted: false,
+    friends: 0,
     showInvitation: false,
-    showInvitationDetails: false,
+    caption: null,
   };
-
-  private detailTimer: number | null = null;
   private revealTimer: number | null = null;
   private listeners = new Set<(state: ExperienceUIState) => void>();
 
@@ -57,23 +59,31 @@ export class UIManager {
     this.emit();
   }
 
-  public setInteractionHint(hint: string | null): void {
-    if (this.state.interactionHint === hint) return;
-    this.state.interactionHint = hint;
+  public setPrompt(prompt: InteractionPrompt | null): void {
+    this.state.prompt = prompt;
     this.emit();
   }
 
-  public syncTimeline(activeScene: SceneId, elapsed: number): void {
-    let dirty = false;
-    if (this.state.activeScene !== activeScene) {
-      this.state.activeScene = activeScene;
-      dirty = true;
-    }
-    if (Math.abs(this.state.elapsed - elapsed) >= 0.4) {
-      this.state.elapsed = elapsed;
-      dirty = true;
-    }
-    if (dirty) this.emit();
+  public markStarted(): void {
+    this.state.isStarted = true;
+    this.emit();
+  }
+
+  public setFriends(count: number): void {
+    if (this.state.friends === count) return;
+    this.state.friends = count;
+    this.emit();
+  }
+
+  public setCaption(caption: string | null): void {
+    if (this.state.caption === caption) return;
+    this.state.caption = caption;
+    this.emit();
+  }
+
+  public setChapter(id: ChapterId): void {
+    this.state.activeScene = id;
+    this.emit();
   }
 
   /** Wywoływane wyłącznie po kliknięciu i otwarciu skrzyni z biletem! */
@@ -82,37 +92,22 @@ export class UIManager {
     this.revealTimer = window.setTimeout(() => {
       this.revealTimer = null;
       this.state.showInvitation = true;
-      this.state.showInvitationDetails = false;
       this.emit();
-      if (this.detailTimer !== null) window.clearTimeout(this.detailTimer);
-      this.detailTimer = window.setTimeout(() => {
-        this.state.showInvitationDetails = true;
-        this.emit();
-      }, 950);
-    }, 1500);
+    }, 4200);
   }
 
   public hideInvitation(): void {
-    if (this.detailTimer !== null) {
-      window.clearTimeout(this.detailTimer);
-      this.detailTimer = null;
-    }
     if (this.revealTimer !== null) {
       window.clearTimeout(this.revealTimer);
       this.revealTimer = null;
     }
     this.state.showInvitation = false;
-    this.state.showInvitationDetails = false;
     this.state.elapsed = 0;
-    this.state.activeScene = 'birth';
+    this.state.activeScene = 'prologue';
     this.emit();
   }
 
   public dispose(): void {
-    if (this.detailTimer !== null) {
-      window.clearTimeout(this.detailTimer);
-      this.detailTimer = null;
-    }
     if (this.revealTimer !== null) {
       window.clearTimeout(this.revealTimer);
       this.revealTimer = null;

@@ -1,32 +1,8 @@
-import * as THREE from 'three';
-
-export type SceneId =
-  | 'birth'
-  | 'jungle'
-  | 'underwater'
-  | 'fantasy'
-  | 'finale'
-  | 'invitation';
+export type { ChapterId as SceneId } from '../world/story';
+import type { ChapterId } from '../world/story';
+import type { InteractionPrompt } from '../world/Interactions';
 
 export type QualityLevel = 'high' | 'medium' | 'low';
-
-export interface MicroInteraction {
-  readonly id: string;
-  readonly sceneId: SceneId;
-  readonly triggerTime: number;
-  readonly autoFallbackDelay: number;
-  readonly holdAtTime?: number;
-  readonly hintText?: string;
-  readonly isHoldInteraction?: boolean;
-
-  isActiveAt(time: number): boolean;
-  getInteractiveObjects(): THREE.Object3D[];
-  onTrigger(hitPoint?: THREE.Vector3, pointerVelocity?: THREE.Vector2): void;
-  onHoldProgress?(delta: number): void;
-  update(time: number, delta: number): void;
-  isCompleted(): boolean;
-  reset(): void;
-}
 
 export interface TicketRecord {
   id: string;
@@ -38,23 +14,26 @@ export interface TicketRecord {
 
 export interface TicketLookupResult {
   found: boolean;
-  pdfPath?: string;
-  downloadFilename?: string;
+  ticket?: TicketRecord;
   message?: string;
 }
 
 export interface ITicketProvider {
   verifyBirthDate(day: number, month: number, year: number): Promise<TicketLookupResult>;
+  findByIds(ids: string[]): TicketRecord[];
+  totalCount(): number;
 }
 
 export interface ExperienceUIState {
   loadingProgress: number;
   isReady: boolean;
   webglError: boolean;
-  activeScene: SceneId;
+  activeScene: ChapterId;
   elapsed: number;
   isMuted: boolean;
-  interactionHint: string | null;
+  prompt: InteractionPrompt | null;
+  isStarted: boolean;
+  friends: number;
   showInvitation: boolean;
-  showInvitationDetails: boolean;
+  caption: string | null;
 }
