@@ -1,0 +1,49 @@
+src/world/Audio.ts
+  s_38a6beb31f3d60::t_e91cfd43fef1b0 36,41-44,111,1148,1151-1184
+  s_38a6beb31f3d60::t_664fe69bc62c37 2,35,37-40,45,47,60,97-99,106,347-349,351,355-377,1149-1150,1205,1209
+  s_38a6beb31f3d60::t_840e3dd9791758 1185
+src/world/Interactions.ts
+  s_38a6beb31f3d60::t_664fe69bc62c37 34,42,116,262,272
+src/ui/EventPanel.tsx
+  s_38a6beb31f3d60::t_283256da7a2042 2,52
+src/App.tsx
+  s_38a6beb31f3d60::t_664fe69bc62c37 74
+src/narration/lines.json
+  s_38a6beb31f3d60::t_c5dd9cc3541d38 7
+  s_38a6beb31f3d60::t_b7fae40eb7d090 1-2,9,11,19-53
+  s_38a6beb31f3d60::t_e91cfd43fef1b0 3-6,8,10,12-18
+src/world/chapters/gate.ts
+  s_38a6beb31f3d60::t_664fe69bc62c37 6,37-40
+src/world/story.ts
+  s_38a6beb31f3d60::t_664fe69bc62c37 1,27-34,57,63,72-73
+scripts/generate-voice.ps1
+  s_38a6beb31f3d60::t_b7fae40eb7d090 1-3,6-82,84-97
+  s_38a6beb31f3d60::t_664fe69bc62c37 4-5,83
+src/world/Narrator.ts
+  s_38a6beb31f3d60::t_a2fce1fd4073f1 122-124
+  s_38a6beb31f3d60::t_e91cfd43fef1b0 17-22,81-82,88,90-96,100-107,129-130,136,145,168,206-207
+  s_38a6beb31f3d60::t_664fe69bc62c37 1-16,23-80,83-87,89,97-99,108-121,125-128,131-135,137-144,146-167,169-205,208-216
+src/world/Engine.ts
+  s_38a6beb31f3d60::t_e91cfd43fef1b0 289-290,514
+  s_38a6beb31f3d60::t_664fe69bc62c37 27,41,67-68,107,161-164,184-187,291-305,322,338,495,508-511,516
+vite.config.ts
+  s_38a6beb31f3d60::t_664fe69bc62c37 51
+src/ui/UIManager.ts
+  s_38a6beb31f3d60::t_664fe69bc62c37 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e71c81a2a3b486b53273917531669d70404dec99",
+  "prompts": {},
+  "sessions": {
+    "s_38a6beb31f3d60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0318fdb-200a-4e50-9dad-4e017ba5542e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "budnikm <mateusz.budnik@comarch.com>"
+    }
+  }
+}
