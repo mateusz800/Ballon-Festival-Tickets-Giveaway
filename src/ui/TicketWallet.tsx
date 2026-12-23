@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, LoaderCircle, Plus, Ticket } from 'lucide-react';
 import { TicketManager } from '../tickets/TicketManager';
-import { TicketRecord } from '../types/experience';
+import { EncryptedPdf, TicketRecord } from '../types/experience';
 
 const BIRTH_DATE_FIELDS = [
   { name: 'day', label: 'Dzień', placeholder: 'DD', maxLength: 2 },
@@ -13,6 +13,7 @@ const EMPTY_BIRTH_DATE = { day: '', month: '', year: '' };
 
 export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) => {
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [allTickets, setAllTickets] = useState<EncryptedPdf | null>(null);
   const [total, setTotal] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [birthDate, setBirthDate] = useState(EMPTY_BIRTH_DATE);
@@ -28,8 +29,8 @@ export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) 
         return;
       }
       setTickets(wallet.unlocked);
+      setAllTickets(wallet.allTickets);
       setTotal(wallet.total);
-      setFormOpen(wallet.unlocked.length === 0);
     });
     return () => {
       cancelled = true;
@@ -50,42 +51,35 @@ export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) 
     setFormOpen(false);
   };
 
-  const download = async (requested: TicketRecord[]) => {
+  const download = async (pdf: EncryptedPdf) => {
     setNotice(null);
     setDownloading(true);
-    for (const ticket of requested) {
-      const result = await manager.downloadPdf(ticket);
-      if (!result.ok) {
-        setNotice(result.error ?? 'Nie udało się pobrać biletu.');
-        break;
-      }
-    }
+    const result = await manager.downloadPdf(pdf);
+    if (!result.ok) setNotice(result.error ?? 'Nie udało się pobrać biletu.');
     setDownloading(false);
   };
 
   return (
     <section aria-label="Bilety" className="text-left">
-      {tickets.length > 0 && (
-        <button type="button" disabled={downloading} onClick={() => void download(tickets)} className="festival-button w-full text-lg">
+      {allTickets && (
+        <button type="button" disabled={downloading} onClick={() => void download(allTickets)} className="festival-button w-full text-lg">
           {downloading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
-          {tickets.length === 1 ? `Pobierz bilet (${tickets[0].ageLabel})` : `Pobierz bilety (${tickets.length})`}
+          Pobierz wszystkie bilety
         </button>
       )}
 
-      {tickets.length > 1 && (
+      {tickets.length > 0 && (
         <ul className="mt-2 space-y-2">
-          {tickets.map((ticket, index) => (
+          {tickets.map((ticket) => (
             <li key={ticket.id}>
               <button
                 type="button"
                 disabled={downloading}
-                onClick={() => void download([ticket])}
+                onClick={() => void download(ticket)}
                 className="flex min-h-[48px] w-full items-center gap-3 rounded-[10px] bg-festival-yellow px-4 text-left font-bold transition active:scale-[0.98]"
               >
                 <Ticket className="h-5 w-5 shrink-0" />
-                <span className="grow">
-                  Bilet {index + 1} ({ticket.ageLabel})
-                </span>
+                <span className="grow">Tylko bilet: {ticket.ageLabel}</span>
                 <Download className="h-5 w-5 shrink-0" />
               </button>
             </li>
@@ -100,12 +94,12 @@ export const TicketWallet: React.FC<{ manager: TicketManager }> = ({ manager }) 
           className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-2 text-sm font-semibold underline-offset-4 hover:underline"
         >
           <Plus className="h-4 w-4" />
-          Dodaj kolejny bilet ({tickets.length} z {total})
+          {tickets.length === 0 ? 'Pobierz pojedynczy bilet' : 'Dodaj kolejny pojedynczy bilet'}
         </button>
       )}
 
       {formOpen && (
-        <form onSubmit={(event) => unlock(event)} className={tickets.length > 0 ? 'mt-4' : ''} noValidate>
+        <form onSubmit={(event) => unlock(event)} className="mt-4" noValidate>
           <p className="text-balance text-center text-sm">Wpisz datę urodzenia, a pojawi się Twój bilet.</p>
           <div className="mt-3 grid grid-cols-[1fr_1fr_1.35fr] gap-2">
             {BIRTH_DATE_FIELDS.map(({ name, label, placeholder, maxLength }) => (

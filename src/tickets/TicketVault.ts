@@ -1,4 +1,4 @@
-import { TicketRecord } from '../types/experience';
+import { EncryptedPdf, TicketIndex } from '../types/experience';
 import { currentGiftKey } from './giftKey';
 
 const VAULT_URL = `${import.meta.env.BASE_URL}tickets/`;
@@ -27,10 +27,10 @@ async function decryptFile(name: string): Promise<ArrayBuffer> {
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, sealed.slice(IV_BYTES));
 }
 
-export async function openTicketIndex(): Promise<TicketRecord[]> {
-  return JSON.parse(new TextDecoder().decode(await decryptFile(INDEX_FILE))) as TicketRecord[];
+export async function openTicketIndex(): Promise<TicketIndex> {
+  return JSON.parse(new TextDecoder().decode(await decryptFile(INDEX_FILE))) as TicketIndex;
 }
 
-export async function openTicketPdf(ticket: TicketRecord): Promise<Blob> {
-  return new Blob([await decryptFile(ticket.file)], { type: 'application/pdf' });
+export async function openTicketPdf(pdf: EncryptedPdf): Promise<Blob> {
+  return new Blob([await decryptFile(pdf.file)], { type: 'application/pdf' });
 }

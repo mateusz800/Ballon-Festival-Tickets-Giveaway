@@ -1,4 +1,4 @@
-import { TicketLookupResult, TicketRecord } from '../types/experience';
+import { EncryptedPdf, TicketLookupResult, TicketRecord } from '../types/experience';
 import { saveBlob } from '../util/saveBlob';
 import { readStoredList, writeStoredList } from '../util/storage';
 import { MissingGiftKeyError, openTicketIndex, openTicketPdf } from './TicketVault';
@@ -7,6 +7,7 @@ const UNLOCKED_TICKETS_KEY = 'balloon-world.unlocked-tickets';
 
 export interface WalletContents {
   unlocked: TicketRecord[];
+  allTickets: EncryptedPdf;
   total: number;
 }
 
@@ -15,8 +16,9 @@ export class TicketManager {
 
   public async load(): Promise<{ wallet?: WalletContents; error?: string }> {
     try {
-      this.tickets = await openTicketIndex();
-      return { wallet: { unlocked: this.unlockedTickets(), total: this.tickets.length } };
+      const { tickets, allTickets } = await openTicketIndex();
+      this.tickets = tickets;
+      return { wallet: { unlocked: this.unlockedTickets(), allTickets, total: this.tickets.length } };
     } catch (error) {
       if (error instanceof MissingGiftKeyError) {
         return { error: 'Bilety otworzą się po wejściu z linku lub kodu QR z prezentu.' };
@@ -55,9 +57,9 @@ export class TicketManager {
     return { found: true, ticket };
   }
 
-  public async downloadPdf(ticket: TicketRecord): Promise<{ ok: boolean; error?: string }> {
+  public async downloadPdf(pdf: EncryptedPdf): Promise<{ ok: boolean; error?: string }> {
     try {
-      saveBlob(await openTicketPdf(ticket), ticket.downloadFilename);
+      saveBlob(await openTicketPdf(pdf), pdf.downloadFilename);
       return { ok: true };
     } catch (error) {
       console.error(error);

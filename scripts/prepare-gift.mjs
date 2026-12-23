@@ -1,6 +1,7 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { build } from 'vite';
 
@@ -12,6 +13,7 @@ const GIFT_DIR = path.join(ROOT, 'private/prezent');
 const VAULT_DIR = path.join(ROOT, 'public/tickets');
 const CARD_TEMPLATE = path.join(ROOT, 'scripts/templates/card.html');
 const PREVIEW_IMAGE = path.join(ROOT, 'public/og-image.png');
+const ALL_TICKETS = { file: 'bilety-wszystkie.bin', downloadFilename: 'World-Balloon-Festival-Bilety.pdf' };
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
@@ -54,6 +56,7 @@ function readTickets() {
     const number = index + 1;
     return {
       content,
+      pdf,
       record: {
         id: `ticket-${number}`,
         ageLabel,
@@ -63,6 +66,24 @@ function readTickets() {
       },
     };
   });
+}
+
+async function openPdf({ content, pdf }) {
+  try {
+    return await PDFDocument.load(content);
+  } catch (error) {
+    return fail(`nie da się połączyć pliku ${pdf} z pozostałymi (${error.message})`);
+  }
+}
+
+async function mergeTickets(tickets) {
+  const merged = await PDFDocument.create();
+  for (const ticket of tickets) {
+    const source = await openPdf(ticket);
+    const pages = await merged.copyPages(source, source.getPageIndices());
+    pages.forEach((page) => merged.addPage(page));
+  }
+  return merged.save();
 }
 
 function readOrCreateKey() {
@@ -78,13 +99,14 @@ function encrypt(key, content) {
   return Buffer.concat([iv, cipher.update(content), cipher.final(), cipher.getAuthTag()]);
 }
 
-function writeVault(key, tickets) {
+function writeVault(key, tickets, mergedTickets) {
   fs.rmSync(VAULT_DIR, { recursive: true, force: true });
   fs.mkdirSync(VAULT_DIR, { recursive: true });
   for (const { record, content } of tickets) {
     fs.writeFileSync(path.join(VAULT_DIR, record.file), encrypt(key, content));
   }
-  const index = JSON.stringify(tickets.map(({ record }) => record));
+  fs.writeFileSync(path.join(VAULT_DIR, ALL_TICKETS.file), encrypt(key, mergedTickets));
+  const index = JSON.stringify({ tickets: tickets.map(({ record }) => record), allTickets: ALL_TICKETS });
   fs.writeFileSync(path.join(VAULT_DIR, 'index.bin'), encrypt(key, Buffer.from(index)));
 }
 
@@ -103,8 +125,9 @@ async function writeGift(link) {
 
 const siteUrl = readSiteUrl();
 const tickets = readTickets();
+const mergedTickets = await mergeTickets(tickets);
 const key = readOrCreateKey();
-writeVault(key, tickets);
+writeVault(key, tickets, mergedTickets);
 process.env.SITE_URL = siteUrl;
 await build({ root: ROOT });
 await writeGift(`${siteUrl}/#k=${key.toString('base64url')}`);

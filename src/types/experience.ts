@@ -4,12 +4,20 @@ import type { InteractionPrompt } from '../world/Interactions';
 
 export type QualityLevel = 'high' | 'medium' | 'low';
 
-export interface TicketRecord {
+export interface EncryptedPdf {
+  file: string;
+  downloadFilename: string;
+}
+
+export interface TicketIndex {
+  tickets: TicketRecord[];
+  allTickets: EncryptedPdf;
+}
+
+export interface TicketRecord extends EncryptedPdf {
   id: string;
   ageLabel: string;
   birthDate: string; // YYYY-MM-DD
-  file: string;
-  downloadFilename: string;
 }
 
 export interface TicketLookupResult {
